@@ -8,6 +8,7 @@ Uso:  python3 robo.py meu-video.mov
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ from pathlib import Path
 
 DIA = 1
 CIANO, LARANJA, CINZA, NEGRITO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[0m"
+INSTALAR_FFMPEG = {"darwin": "brew install ffmpeg", "win32": "winget install Gyan.FFmpeg"}
 
 
 def tempo(seg: float) -> str:
@@ -30,7 +32,7 @@ def duracao(video: Path, faixa: str = "format") -> float:
         ["-select_streams", faixa, "-show_entries", "stream=duration"]
     saida = subprocess.run(
         ["ffprobe", "-v", "error", *alvo, "-of", "csv=p=0", str(video)],
-        capture_output=True, text=True, check=True,
+        capture_output=True, encoding="utf-8", errors="replace", check=True,
     ).stdout.strip()
     return float(saida) if saida.replace(".", "").isdigit() else duracao(video)
 
@@ -40,7 +42,7 @@ def silencios(video: Path, limiar: float, pausa: float, total: float) -> list[tu
     proc = subprocess.run(
         ["ffmpeg", "-hide_banner", "-nostdin", "-i", str(video), "-map", "0:a:0",
          "-af", f"silencedetect=noise={limiar}dB:d={pausa}", "-f", "null", "-"],
-        capture_output=True, text=True,
+        capture_output=True, encoding="utf-8", errors="replace",
     )
     if proc.returncode != 0:
         sys.exit("Esse vídeo não tem áudio, ou o ffmpeg não conseguiu ler.")
@@ -85,7 +87,7 @@ def cortar(video: Path, fala: list[tuple[float, float]], destino: Path, total_sa
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
          "-progress", "pipe:1", "-nostats", str(destino)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
     )
     for linha in proc.stdout:
         if linha.startswith("out_time_us=") and linha[12:].strip().isdigit():
@@ -104,9 +106,11 @@ def main() -> None:
     p.add_argument("--pausa", type=float, default=0.5, help="pausa mínima para cortar, em segundos (padrão: 0.5)")
     p.add_argument("--folga", type=float, default=0.15, help="respiro antes e depois de cada fala, em segundos (padrão: 0.15)")
     args = p.parse_args()
+    if os.name == "nt":
+        os.system("")  # liga as cores no terminal antigo do Windows
 
     if not shutil.which("ffmpeg"):
-        sys.exit("Falta o ffmpeg. Instale com:  brew install ffmpeg")
+        sys.exit(f"Falta o ffmpeg. Instale com:  {INSTALAR_FFMPEG.get(sys.platform, 'sudo apt install ffmpeg')}")
     if not args.video.is_file():
         sys.exit(f"Não achei o vídeo: {args.video}")
 
@@ -122,7 +126,7 @@ def main() -> None:
     fala = trechos_de_fala(sil, total, args.folga)
     total_saida = sum(b - a for a, b in fala)
     print(f"   {barra(fala, total)}")
-    print(f"   achei {NEGRITO}{len(sil)} silêncios{FIM}\n")
+    print(f"   achei {NEGRITO}{len(sil)} silêncio{'s' if len(sil) > 1 else ''}{FIM}\n")
 
     destino = args.video.with_name(f"{args.video.stem}-editado.mp4")
     cortar(args.video, fala, destino, total_saida)
