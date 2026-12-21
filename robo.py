@@ -97,6 +97,19 @@ def barra(fala: list[tuple[float, float]], total: float, largura: int = 44) -> s
     return "".join(f"{CIANO}█" if c else f"{LARANJA}░" for c in cols) + FIM
 
 
+def pythons() -> list[list[str]]:
+    """Os Pythons deste computador que podem criar a .venv: o que roda o robô e, depois, os mais antigos.
+    Um Python recém-lançado (o 3.15, em 2026) passa meses sem os pacotes da legenda."""
+    achados = [[sys.executable]]
+    for v in ("3.14", "3.13", "3.12", "3.11", "3.10"):
+        if os.name == "nt" and shutil.which("py"):
+            if not subprocess.run(["py", f"-{v}", "-c", ""], capture_output=True).returncode:
+                achados.append(["py", f"-{v}"])
+        elif shutil.which(f"python{v}"):
+            achados.append([shutil.which(f"python{v}")])
+    return achados
+
+
 def preparar_legenda() -> None:
     """A legenda usa dois pacotes do Python (faster-whisper e Pillow), que ficam na pasta .venv do robô."""
     try:
@@ -118,9 +131,15 @@ def preparar_legenda() -> None:
         if resp not in ("", "s", "sim", "y", "yes"):
             sys.exit("   Sem eles não tem legenda. Para só cortar os silêncios, rode com --sem-legenda.")
         pip = [str(python), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(PASTA / "requirements.txt")]
-        if subprocess.run([sys.executable, "-m", "venv", str(venv)]).returncode or subprocess.run(pip).returncode:
+        for base in pythons():
+            if not subprocess.run([*base, "-m", "venv", str(venv)]).returncode and not subprocess.run(pip).returncode:
+                break
             shutil.rmtree(venv, ignore_errors=True)
-            sys.exit("   A instalação falhou (o erro está logo acima). Confira a internet e rode de novo.")
+            print(f"   {CINZA}não deu com o Python de {' '.join(base)}; tentando outro...{FIM}")
+        else:
+            sys.exit("   A instalação falhou (o erro está logo acima). Confira a internet e rode de novo.\n"
+                     "   Python muito novo? Os pacotes da legenda demoram a chegar nele: instale também\n"
+                     "   o Python 3.14 (python.org) e rode de novo.")
     sys.exit(subprocess.run([str(python), *sys.argv]).returncode)  # roda de novo, agora com os pacotes
 
 
