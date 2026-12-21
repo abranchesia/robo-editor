@@ -2,13 +2,14 @@
 
 Um robô que edita Reels sozinho, construído em 15 dias, um pedaço por dia, na série do [@abranches.ia](https://instagram.com/abranches.ia).
 
-Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo editado.
+Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo editado e legendado.
 
 ## O que ele já sabe fazer
 
 | Dia | O robô aprendeu |
 |---|---|
 | 1 | Cortar os silêncios |
+| 2 | Legenda automática, palavra por palavra, com a palavra falada acesa |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -20,7 +21,7 @@ Funciona no Mac, no Windows e no Linux. Precisa do Python 3.9 ou mais novo, do f
 |---|---|
 | Mac | O Python e o git já vêm. O ffmpeg, pelo [Homebrew](https://brew.sh): `brew install ffmpeg` |
 | Windows | No terminal: `winget install Python.Python.3.12`, `winget install Gyan.FFmpeg` e `winget install Git.Git`. Depois feche e abra o terminal |
-| Linux | `sudo apt install python3 ffmpeg git` |
+| Linux | `sudo apt install python3 python3-venv ffmpeg git` |
 
 Depois:
 
@@ -30,9 +31,17 @@ Depois:
 
 No Windows, o comando é `python` em vez de `python3`.
 
-Sai um `meu-video-editado.mp4` na mesma pasta do original.
+Sai um `meu-video-editado.mp4` na mesma pasta do original, já com a legenda, e o texto dela em `meu-video-legenda.txt`.
+
+Na primeira vez, o robô pede para instalar dois pacotes do Python (faster-whisper e Pillow) numa pasta `.venv` dentro dele, e baixa o modelo que escuta o áudio (o Whisper, 1,6 GB). Depois disso, tudo roda no seu computador, sem internet: o seu vídeo não sai da sua máquina.
 
 Dica: digite `python3 robo.py ` (com o espaço no fim) e arraste o vídeo da pasta para o terminal, que o caminho aparece sozinho.
+
+### A legenda errou uma palavra?
+
+Abra o `meu-video-legenda.txt`. Ele tem uma palavra por linha: corrija a que saiu errada, salve e rode o robô de novo. Ele usa o seu texto e não escuta o vídeo outra vez. Para ele escutar de novo, apague o arquivo.
+
+O Whisper costuma errar nome de marca e palavra em inglês: no nosso teste, "Reels" saiu "rios".
 
 ### Não programa? Peça para a IA
 
@@ -47,9 +56,13 @@ Abra o Claude Code (ou outro agente de IA no terminal) e cole:
 | `--limiar` | `-35` | Volume, em dB, abaixo do qual conta como silêncio. Sala barulhenta? Tente `-30`. |
 | `--pausa` | `0.5` | Pausa mínima, em segundos, para cortar. |
 | `--folga` | `0.15` | Respiro mantido antes e depois de cada fala, para não comer sílaba. |
+| `--sem-legenda` | | Só corta os silêncios. |
+| `--cor` | `#FFD60A` | Cor da palavra falada (amarelo). Exemplo: `--cor "#3FE0FF"`. |
+| `--altura` | `72` | Onde fica a legenda, em % da altura do vídeo. Mais alto na tela = número menor. |
+| `--modelo` | `large-v3-turbo` | Modelo do Whisper. Computador fraco? `--modelo small`, que é mais leve e erra mais. |
 
-Exemplo: `python3 robo.py video.mov --pausa 0.8`
+Exemplo: `python3 robo.py video.mov --pausa 0.8 --altura 65`
 
 ## Licença
 
-MIT: use, mude e compartilhe à vontade.
+MIT: use, mude e compartilhe à vontade. A fonte da legenda é a [Poppins](https://github.com/itfoundry/Poppins), com a licença OFL que está em `fontes/`.
