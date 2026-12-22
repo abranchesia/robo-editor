@@ -10,6 +10,7 @@ Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo edi
 |---|---|
 | 1 | Cortar os silêncios |
 | 2 | Legenda automática, palavra por palavra, com a palavra falada acesa |
+| 3 | Tirar os "né", os "tipo" e os "é…" |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -43,6 +44,14 @@ Abra o `meu-video-legenda.txt`. Ele tem uma palavra por linha: corrija a que sai
 
 O Whisper costuma errar nome de marca e palavra em inglês: no nosso teste, "Reels" saiu "rios".
 
+### Os "né" e os "tipo"
+
+O robô corta do vídeo os "né", os "tipo" (e o "tipo assim") e os "é…", "hum" e "ãh" de quem está pensando. No texto da legenda, eles aparecem entre colchetes:
+
+    12.40	12.62	[né?]
+
+Quando a palavra é assunto, ele não corta: "tirar os né", "esse tipo de vídeo" e "que tipo" ficam. Cortou uma que era para ficar? Tire os colchetes e rode de novo. Quer cortar outra palavra? Ponha ela entre colchetes.
+
 ### Não programa? Peça para a IA
 
 Abra o Claude Code (ou outro agente de IA no terminal) e cole:
@@ -53,7 +62,7 @@ Abra o Claude Code (ou outro agente de IA no terminal) e cole:
 
 | Opção | Padrão | Para que serve |
 |---|---|---|
-| `--limiar` | `-35` | Volume, em dB, abaixo do qual conta como silêncio. Sala barulhenta? Tente `-30`. |
+| `--limiar` | `-32` | Volume, em dB, abaixo do qual conta como silêncio. Sala barulhenta? Tente `-30`. |
 | `--pausa` | `0.5` | Pausa mínima, em segundos, para cortar. |
 | `--folga` | `0.15` | Respiro mantido antes e depois de cada fala, para não comer sílaba. |
 | `--sem-legenda` | | Só corta os silêncios. |

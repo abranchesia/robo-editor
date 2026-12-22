@@ -3,6 +3,7 @@
 
 Dia 1: corta os silêncios.
 Dia 2: põe a legenda, palavra por palavra, com a palavra falada acesa.
+Dia 3: tira os "né", os "tipo" e os "é…".
 
 Uso:  python3 robo.py meu-video.mov
 """
@@ -20,15 +21,23 @@ import textwrap
 import time
 from pathlib import Path
 
-DIA = 2
+DIA = 3
 PASTA = Path(__file__).resolve().parent
-CIANO, LARANJA, CINZA, NEGRITO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[0m"
+CIANO, LARANJA, CINZA, NEGRITO, RISCADO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[9m", "\033[0m"
 INSTALAR_FFMPEG = {"darwin": "brew install ffmpeg", "win32": "winget install Gyan.FFmpeg"}
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")  # sem o aviso de "token" do Hugging Face ao baixar o modelo
 AVISO_LEGENDA = (
     "# Legenda do robô editor: uma palavra por linha, com o início e o fim em segundos (no vídeo bruto).\n"
     "# Errou alguma? Corrija a palavra aqui, salve e rode o robô de novo: ele usa este texto em vez de escutar de novo.\n"
+    "# Palavra entre colchetes, como [né], sai do vídeo. Para manter, tire os colchetes; para cortar outra, ponha.\n"
 )
+# Um começo de fala do jeito que se fala: com ele, o Whisper escreve os "né", "tipo" e "é…" e o "pra" no lugar do "para".
+JEITO_DE_FALAR = "Então, é... tipo, eu tava, hum, pensando, né? Ééé, sei lá, tipo assim, pra gente, né."
+# "Os né", "esse tipo", "um tipo de": depois destas palavras, "né" e "tipo" são assunto, não muleta, e ficam.
+ANTES_DE_ASSUNTO = set("o os um uns esse esses este estes aquele aqueles do dos no nos pelo pelos ao aos seu seus meu "
+                       "meus nosso nossos que qual quais de da mesmo todo outro algum nenhum cada certo tal desse deste "
+                       "daquele nesse neste".split())
+HESITACAO = re.compile(r"é{2,}|e{2,}h*|é+h+|eh+|ah+|ã+h*|hã+|ahn+|hu+m+|u{2,}m+|um{2,}|hm+|uh+")  # "um" sozinho é artigo: fica
 Palavra = "tuple[float, float, str]"  # (início, fim, texto)
 
 
@@ -143,14 +152,23 @@ def preparar_legenda() -> None:
     sys.exit(subprocess.run([str(python), *sys.argv]).returncode)  # roda de novo, agora com os pacotes
 
 
-def transcrever(video: Path, modelo: str, fala: list[tuple[float, float]]) -> list[Palavra]:
+def ouvir(video: Path):
+    """O áudio, mono a 16 kHz (o que o Whisper ouve), tirado pelo ffmpeg."""
+    import numpy as np
+
+    pcm = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", "0:a:0", "-ac", "1", "-ar", "16000",
+         "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(pcm, np.float32)
+
+
+def transcrever(audio, modelo: str, fala: list[tuple[float, float]]) -> list[Palavra]:
     """O Whisper escuta o vídeo no seu computador e devolve cada palavra com o tempo em que foi falada.
     Fica só o que cai nos trechos de fala: no silêncio, o Whisper às vezes "ouve" um "tchau" que ninguém disse."""
     import logging
     import warnings
 
     import ctranslate2
-    import numpy as np
     from faster_whisper import WhisperModel
 
     warnings.filterwarnings("ignore")  # avisos internos, que só poluem a tela
@@ -160,11 +178,8 @@ def transcrever(video: Path, modelo: str, fala: list[tuple[float, float]]) -> li
         whisper = WhisperModel(modelo, device="mps" if mac_m else "cpu", compute_type="auto")
     except (RuntimeError, ValueError):  # macOS antigo, sem o chip de vídeo liberado: vai no processador
         whisper = WhisperModel(modelo, device="cpu", compute_type="auto")
-    pcm = subprocess.run(  # o áudio sai pelo ffmpeg, mono a 16 kHz, que é o que o Whisper ouve
-        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", "0:a:0", "-ac", "1", "-ar", "16000",
-         "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    audio = np.frombuffer(pcm, np.float32)
-    trechos, _ = whisper.transcribe(audio, language="pt", word_timestamps=True, vad_filter=True)
+    trechos, _ = whisper.transcribe(audio, language="pt", word_timestamps=True, vad_filter=True,
+                                    initial_prompt=JEITO_DE_FALAR)
     largura = max(30, shutil.get_terminal_size().columns - 10)
     palavras = []
     for t in trechos:
@@ -189,6 +204,75 @@ def ler_legenda(arquivo: Path) -> list[Palavra]:
         if len(partes) == 3 and not linha.startswith("#"):
             palavras.append((float(partes[0]), float(partes[1]), partes[2].strip()))
     return palavras
+
+
+def cortada(p: str) -> bool:
+    return p.startswith("[") and p.endswith("]")
+
+
+def limpa(p: str) -> str:
+    return p.strip("[]").strip(".,;:!?…\"'“”").lower()
+
+
+def vicios(palavras: list[Palavra]) -> list[int]:
+    """Quais palavras são muleta: "né", "tipo" (e o "assim" de "tipo assim") e os "é…", "hum", "ãh" de quem pensa."""
+    w = [limpa(p) for _, _, p in palavras]
+    saem: list[int] = []
+    for i, p in enumerate(w):
+        antes, depois = (w[i - 1] if i else ""), (w[i + 1] if i + 1 < len(w) else "")
+        if any(c in palavras[i][2] for c in "\"“”") or i in saem:  # entre aspas é citação: fica
+            continue
+        if p == "né" and antes not in ANTES_DE_ASSUNTO:
+            saem.append(i)
+        elif p == "tipo" and antes not in ANTES_DE_ASSUNTO and depois not in ("de", "do", "da", "dos", "das"):
+            saem += [i, i + 1] if depois == "assim" else [i]
+        elif HESITACAO.fullmatch(p) or (p in ("é", "e") and palavras[i][2].endswith(("...", "…"))):
+            saem.append(i)
+    return saem
+
+
+def volume(audio, de: float, ate: float):
+    """O volume, em dB, a cada 10 ms (janelas de 20 ms) entre os dois tempos."""
+    import numpy as np
+
+    ts = np.arange(max(0.0, de), min(ate, len(audio) / 16000 - 0.02), 0.01)
+    db = [10 * np.log10(float((audio[int(t * 16000):int(t * 16000) + 320] ** 2).mean()) + 1e-10) for t in ts]
+    return ts, np.array(db)
+
+
+def onde_cortar(audio, ini: float, fim: float) -> tuple[float, float]:
+    """Do ponto mais quieto perto do começo da palavra até o primeiro vale depois dela. O Whisper marca o fim
+    cedo demais (até 0,2 s): vale é onde o volume cai 6 dB e volta a subir (a próxima palavra) ou cai 18 dB
+    abaixo do pico da palavra (a pausa)."""
+    ts, db = volume(audio, ini - 0.1, ini + 0.1)
+    if not len(ts):
+        return ini, fim
+    a = float(ts[db.argmin()])
+    ts, db = volume(audio, a, fim + 0.6)
+    pico = db[ts <= max(fim, a + 0.1)].max()
+    for k in range(1, len(ts) - 1):
+        if ts[k] < fim - 0.02 or db[k] > db[k - 1] or db[k] > db[k + 1]:
+            continue
+        antes, depois = db[(ts >= fim - 0.02) & (ts < ts[k])], db[k + 1:k + 9]
+        if db[k] < pico - 18 or (len(antes) and antes.max() - db[k] >= 6 and depois.max() - db[k] >= 6):
+            return a, float(ts[k])
+    return a, fim
+
+
+def tirar(fala: list[tuple[float, float]], cortes: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Tira os cortes de dentro dos trechos de fala. Sobra de menos de 50 ms vai junto."""
+    for c, d in cortes:
+        nova = []
+        for a, b in fala:
+            if d <= a or c >= b:
+                nova.append((a, b))
+                continue
+            if c - a >= 0.05:
+                nova.append((a, c))
+            if b - d >= 0.05:
+                nova.append((d, b))
+        fala = nova
+    return fala
 
 
 def trecho_da_palavra(ini: float, fim: float, fala: list[tuple[float, float]]) -> int | None:
@@ -288,9 +372,10 @@ def faixa_de_legenda(palavras: list[Palavra], larg: int, alt_video: int, cor: st
 def editar(video: Path, fala: list[tuple[float, float]], destino: Path, total_saida: float,
            legenda: tuple[Path, int] | None) -> None:
     """Corta os silêncios e, se tiver, põe a faixa de legenda por cima. Tudo numa passada do ffmpeg."""
-    grafo = "".join(
+    grafo = "".join(  # 10 ms de fade em cada ponta: o corte no meio da fala não estala
         f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}];"
-        f"[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[a{i}];"
+        f"[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS,"
+        f"afade=t=in:d=0.01,afade=t=out:st={max(0.0, b - a - 0.01):.3f}:d=0.01[a{i}];"
         for i, (a, b) in enumerate(fala)
     )
     grafo += "".join(f"[v{i}][a{i}]" for i in range(len(fala))) + f"concat=n={len(fala)}:v=1:a=1[v][a]"
@@ -320,7 +405,7 @@ def editar(video: Path, fala: list[tuple[float, float]], destino: Path, total_sa
 def main() -> None:
     p = argparse.ArgumentParser(description="Robô editor: edita seus Reels sozinho.")
     p.add_argument("video", type=Path, help="o vídeo bruto (.mov, .mp4)")
-    p.add_argument("--limiar", type=float, default=-35, help="abaixo deste volume, em dB, é silêncio (padrão: -35)")
+    p.add_argument("--limiar", type=float, default=-32, help="abaixo deste volume, em dB, é silêncio (padrão: -32)")
     p.add_argument("--pausa", type=float, default=0.5, help="pausa mínima para cortar, em segundos (padrão: 0.5)")
     p.add_argument("--folga", type=float, default=0.15, help="respiro antes e depois de cada fala, em segundos (padrão: 0.15)")
     p.add_argument("--sem-legenda", action="store_true", help="só corta os silêncios")
@@ -345,25 +430,46 @@ def main() -> None:
     print("   ouvindo o áudio...")
 
     sil = silencios(args.video, args.limiar, args.pausa, total)
-    if not sil:
+    if not sil and args.sem_legenda:
         sys.exit("   não achei nenhum silêncio: nada para cortar.")
     fala = trechos_de_fala(sil, total, args.folga)
-    total_saida = sum(b - a for a, b in fala)
     print(f"   {barra(fala, total)}")
-    print(f"   achei {NEGRITO}{len(sil)} silêncio{'s' if len(sil) > 1 else ''}{FIM}\n")
+    print(f"   achei {NEGRITO}{len(sil)} silêncio{'' if len(sil) == 1 else 's'}{FIM}\n")
 
     palavras: list = []
     arq_legenda = args.video.with_name(f"{args.video.stem}-legenda.txt")
     if not args.sem_legenda:
+        audio = ouvir(args.video)
         if arq_legenda.is_file():
             palavras = ler_legenda(arq_legenda)
             print(f"   usando a legenda de {arq_legenda.name} {CINZA}(apague o arquivo para escutar de novo){FIM}\n")
         else:
             print("   escrevendo a legenda...")
-            palavras = transcrever(args.video, args.modelo, fala)
+            palavras = transcrever(audio, args.modelo, fala)
+            muleta = vicios(palavras)
+            palavras = [(a, b, f"[{p}]" if i in muleta else p) for i, (a, b, p) in enumerate(palavras)]
             salvar_legenda(arq_legenda, palavras)
             print()
-    no_video = para_o_editado(palavras, fala)
+        saem = [i for i, w in enumerate(palavras) if cortada(w[2])]
+        if saem:
+            print(f"   tirando {NEGRITO}{len(saem)} vício{'' if len(saem) == 1 else 's'}{FIM} de linguagem:")
+            for i in saem:
+                antes = " ".join(p for _, _, p in palavras[max(0, i - 4):i] if not cortada(p))
+                depois = " ".join(p for _, _, p in palavras[i + 1:i + 4] if not cortada(p))
+                print(f"   {CINZA}{tempo(palavras[i][0])}{FIM}  {CINZA}…{antes}{FIM} "
+                      f"{LARANJA}{RISCADO}{palavras[i][2].strip('[]')}{FIM} {CINZA}{depois}…{FIM}")
+            print()
+            grupos: list[list[int]] = []  # "tipo assim" é um corte só
+            for i in saem:
+                if grupos and i == grupos[-1][-1] + 1:
+                    grupos[-1].append(i)
+                else:
+                    grupos.append([i])
+            cortes = [(onde_cortar(audio, palavras[g[0]][0], palavras[g[0]][1])[0],
+                       onde_cortar(audio, palavras[g[-1]][0], palavras[g[-1]][1])[1]) for g in grupos]
+            fala = tirar(fala, cortes)
+    total_saida = sum(b - a for a, b in fala)
+    no_video = para_o_editado([w for w in palavras if not cortada(w[2])], fala)
 
     destino = args.video.with_name(f"{args.video.stem}-editado.mp4")
     with tempfile.TemporaryDirectory() as tmp:
@@ -375,9 +481,12 @@ def main() -> None:
 
     final = duracao(destino)
     print(f"\n   antes   {tempo(total)}")
-    print(f"   depois  {NEGRITO}{CIANO}{tempo(final)}{FIM}   {LARANJA}{1 - final / total:.0%} mais curto{FIM}")
+    print(f"   depois  {NEGRITO}{CIANO}{tempo(final)}{FIM}   {LARANJA}{max(0.0, 1 - final / total):.0%} mais curto{FIM}")
     if no_video:
         print(f"   legenda {NEGRITO}{len(no_video)} palavras{FIM}   {CINZA}texto em {arq_legenda.name}{FIM}")
+    vic = sum(cortada(p) for _, _, p in palavras)
+    if vic:
+        print(f"   vícios  {NEGRITO}{vic} tirado{'' if vic == 1 else 's'}{FIM}   {CINZA}entre colchetes no texto{FIM}")
     print(f"   {CINZA}pronto em {time.time() - inicio:.0f} s →{FIM} {destino.name}\n")
 
 

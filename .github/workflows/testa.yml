@@ -40,12 +40,13 @@ jobs:
           -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "Ávila gravação.mp4"
       - name: roda o robô (na 1ª vez ele instala os pacotes da legenda; o Whisper tiny é o modelo mais leve)
         run: echo s | python robo.py "Ávila gravação.mp4" --modelo tiny
-      - name: roda de novo com a legenda pronta no .txt (testa o desenho e a montagem)
+      - name: roda de novo com a legenda pronta no .txt (testa o desenho, a montagem e o corte do [né])
         run: |
-          printf '0.3\t0.8\tOlá,\n0.8\t1.6\tmundo!\n' > "Ávila gravação-legenda.txt"
+          printf '0.3\t0.8\tOlá,\n0.8\t1.2\t[né]\n1.2\t1.6\tmundo!\n' > "Ávila gravação-legenda.txt"
           python robo.py "Ávila gravação.mp4" | tee saida.txt
           grep -q "2 palavras" saida.txt
-      - name: confere que o silêncio saiu
+          grep -q "1 tirado" saida.txt
+      - name: confere que o silêncio e o [né] saíram
         run: |
           python - <<'EOF'
           import subprocess
@@ -53,6 +54,6 @@ jobs:
               ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                "Ávila gravação-editado.mp4"],
               capture_output=True, encoding="utf-8", check=True).stdout)
-          print(f"editado: {d:.2f} s (esperado ~4,3 s)")
-          assert 3.8 < d < 4.8
+          print(f"editado: {d:.2f} s (esperado ~3,9 s: 6 s menos os 2 s de silêncio e o [né])")
+          assert 3.5 < d < 4.2
           EOF
