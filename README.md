@@ -11,6 +11,7 @@ Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo edi
 | 1 | Cortar os silêncios |
 | 2 | Legenda automática, palavra por palavra, com a palavra falada acesa |
 | 3 | Tirar os "né", os "tipo" e os "é…" |
+| 4 | Tirar a frase que você errou e repetiu: fica a última |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -51,6 +52,12 @@ O robô corta do vídeo os "né", os "tipo" (e o "tipo assim") e os "é…", "hu
     12.40	12.62	[né?]
 
 Quando a palavra é assunto, ele não corta: "tirar os né", "esse tipo de vídeo" e "que tipo" ficam. Cortou uma que era para ficar? Tire os colchetes e rode de novo. Quer cortar outra palavra? Ponha ela entre colchetes.
+
+### Errou? Para e começa a frase de novo
+
+Errou uma palavra no meio da gravação? Não precisa parar o vídeo: faça uma pausa e fale a frase de novo, **desde o começo**. O robô acha a frase que recomeça (4 palavras iguais, ou mais, logo depois) e fica só com a última tentativa. A primeira sai inteira, com o erro e a pausa, e aparece entre colchetes no texto da legenda.
+
+Quando duas frases só começam igual, com 3 palavras ("ontem ele aprendeu a cortar, hoje ele aprendeu a legendar"), nada sai: é frase paralela, não erro.
 
 ### Não programa? Peça para a IA
 

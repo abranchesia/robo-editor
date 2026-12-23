@@ -4,6 +4,7 @@
 Dia 1: corta os silêncios.
 Dia 2: põe a legenda, palavra por palavra, com a palavra falada acesa.
 Dia 3: tira os "né", os "tipo" e os "é…".
+Dia 4: tira a frase que você errou e repetiu: fica a última.
 
 Uso:  python3 robo.py meu-video.mov
 """
@@ -21,7 +22,7 @@ import textwrap
 import time
 from pathlib import Path
 
-DIA = 3
+DIA = 4
 PASTA = Path(__file__).resolve().parent
 CIANO, LARANJA, CINZA, NEGRITO, RISCADO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[9m", "\033[0m"
 INSTALAR_FFMPEG = {"darwin": "brew install ffmpeg", "win32": "winget install Gyan.FFmpeg"}
@@ -30,6 +31,7 @@ AVISO_LEGENDA = (
     "# Legenda do robô editor: uma palavra por linha, com o início e o fim em segundos (no vídeo bruto).\n"
     "# Errou alguma? Corrija a palavra aqui, salve e rode o robô de novo: ele usa este texto em vez de escutar de novo.\n"
     "# Palavra entre colchetes, como [né], sai do vídeo. Para manter, tire os colchetes; para cortar outra, ponha.\n"
+    "# A frase que você errou e começou de novo também vem entre colchetes, palavra por palavra.\n"
 )
 # Um começo de fala do jeito que se fala: com ele, o Whisper escreve os "né", "tipo" e "é…" e o "pra" no lugar do "para".
 JEITO_DE_FALAR = "Então, é... tipo, eu tava, hum, pensando, né? Ééé, sei lá, tipo assim, pra gente, né."
@@ -190,7 +192,33 @@ def transcrever(audio, modelo: str, fala: list[tuple[float, float]]) -> list[Pal
             texto = ("\n" + " " * 9).join(textwrap.wrap(frase, largura))
             print(f"   {CINZA}{tempo(novas[0][0])}{FIM}  {texto}")
             palavras += novas
+    for c, d in buracos(audio, palavras, fala):  # o Whisper pulou um pedaço (costuma ser a frase repetida)
+        # sem o JEITO_DE_FALAR: num pedaço curto, o Whisper copia o exemplo ("sei lá") como se fosse fala
+        trechos, _ = whisper.transcribe(audio[int(c * 16000):int(d * 16000)], language="pt", word_timestamps=True,
+                                        vad_filter=False)
+        novas = [(c + w.start, c + w.end, w.word.strip()) for t in trechos for w in t.words
+                 if w.word.strip() and c + (w.start + w.end) / 2 < d]
+        if novas:
+            texto = ("\n" + " " * 9).join(textwrap.wrap(" ".join(p for _, _, p in novas), largura))
+            print(f"   {CINZA}{tempo(novas[0][0])}{FIM}  {texto}  {CINZA}(ouvi de novo){FIM}")
+            palavras = sorted(palavras + novas)
     return palavras
+
+
+def buracos(audio, palavras: list[Palavra], fala: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Fala sem palavra: mais de 1 s, com pelo menos 0,8 s de voz, em que o Whisper não escreveu nada.
+    Quando a gente repete uma frase, ele às vezes escreve as duas como uma só e pula o resto."""
+    achados = []
+    for a, b in fala:
+        dentro = sorted((max(a, p0), min(b, p1)) for p0, p1, _ in palavras if p1 > a and p0 < b)
+        cursor = a
+        for c, d in dentro + [(b, b)]:
+            if c - cursor >= 1.0:
+                _, db = volume(audio, cursor, c)
+                if (db > -35).sum() >= 80:  # um "ééé" solto não conta: ele cabe em meio segundo
+                    achados.append((cursor, c))
+            cursor = max(cursor, d)
+    return achados
 
 
 def salvar_legenda(arquivo: Path, palavras: list[Palavra]) -> None:
@@ -229,6 +257,55 @@ def vicios(palavras: list[Palavra]) -> list[int]:
         elif HESITACAO.fullmatch(p) or (p in ("é", "e") and palavras[i][2].endswith(("...", "…"))):
             saem.append(i)
     return saem
+
+
+def repetidas(palavras: list[Palavra], fora=()) -> list[int]:
+    """A frase que recomeça: 4 palavras seguidas ou mais voltam iguais logo depois (até 20 s). A 1ª tentativa sai
+    inteira, com o erro e a pausa, e fica a última. Os vícios (fora) não contam na comparação.
+    Com 3 palavras só, é frase paralela, não recomeço ("ontem ele aprendeu a cortar, hoje ele aprendeu a legendar").
+    E palavras com menos de 0,08 s cada, em média, são o Whisper repetindo texto que ninguém falou."""
+    idx = [i for i in range(len(palavras)) if i not in fora]
+    w = [limpa(palavras[i][2]) for i in idx]
+
+    saem: list[int] = []
+    j = 0
+    while j < len(w) - 3:
+        for i in range(max(0, j - 40), j):
+            m = 0
+            while i + m < j and j + m < len(w) and w[i + m] == w[j + m]:
+                m += 1
+            primeira = [palavras[k] for k in idx[i:j]]
+            segunda = [palavras[k] for k in idx[j:j + m]]
+            if (m >= 4 and palavras[idx[j]][0] - primeira[0][0] <= 20
+                    and min(sum(b - a for a, b, _ in x) / len(x) for x in (primeira, segunda)) >= 0.08):
+                saem += range(idx[i], idx[j])
+                j += m  # o começo da 2ª tentativa fica: não procura repetição dentro dele
+                break
+        else:
+            j += 1
+    return sorted(set(saem))
+
+
+def muleta(p: str) -> bool:
+    w = limpa(p)
+    return w in ("né", "tipo", "assim") or bool(HESITACAO.fullmatch(w)) or (w in ("é", "e") and p.strip("[]").endswith(("...", "…")))
+
+
+def e_frase(g: list[int], palavras: list[Palavra]) -> bool:
+    """Um grupo cortado é frase repetida quando tem 3 palavras ou mais que não são muleta."""
+    return sum(not muleta(palavras[i][2]) for i in g) >= 3
+
+
+def grupos_cortados(palavras: list[Palavra]) -> list[list[int]]:
+    """As palavras entre colchetes, juntas quando vêm seguidas: "tipo assim" ou uma frase inteira é um corte só."""
+    grupos: list[list[int]] = []
+    for i, w in enumerate(palavras):
+        if cortada(w[2]):
+            if grupos and i == grupos[-1][-1] + 1:
+                grupos[-1].append(i)
+            else:
+                grupos.append([i])
+    return grupos
 
 
 def volume(audio, de: float, ate: float):
@@ -447,10 +524,31 @@ def main() -> None:
             print("   escrevendo a legenda...")
             palavras = transcrever(audio, args.modelo, fala)
             muleta = vicios(palavras)
-            palavras = [(a, b, f"[{p}]" if i in muleta else p) for i, (a, b, p) in enumerate(palavras)]
+            saem = set(muleta) | set(repetidas(palavras, set(muleta)))
+            palavras = [(a, b, f"[{p}]" if i in saem else p) for i, (a, b, p) in enumerate(palavras)]
             salvar_legenda(arq_legenda, palavras)
             print()
-        saem = [i for i, w in enumerate(palavras) if cortada(w[2])]
+        grupos = grupos_cortados(palavras)
+        frases_ = [g for g in grupos if e_frase(g, palavras)]
+        if frases_:
+            largura = max(30, shutil.get_terminal_size().columns - 10)
+            print(f"   tirando {NEGRITO}{len(frases_)} frase{'' if len(frases_) == 1 else 's'} repetida"
+                  f"{'' if len(frases_) == 1 else 's'}{FIM} (fica a última):")
+            for g in frases_:
+                errada = " ".join(palavras[i][2].strip("[]") for i in g)
+                certa = []  # a tentativa que fica, até o fim da frase
+                for _, _, p in palavras[g[-1] + 1:]:
+                    if not cortada(p):
+                        certa.append(p)
+                    if len(certa) >= len(g) + 6 or certa and certa[-1][-1] in ".?!":
+                        break
+                certa = " ".join(certa) + ("" if certa and certa[-1][-1] in ".?!" else "…")
+                for k, linha in enumerate(textwrap.wrap(errada, largura)):
+                    print(f"   {CINZA}{tempo(palavras[g[0]][0]) if k == 0 else '':>4}{FIM}  {LARANJA}{RISCADO}{linha}{FIM}")
+                for linha in textwrap.wrap(certa, largura):
+                    print(f"         {CIANO}{linha}{FIM}")
+            print()
+        saem = [i for g in grupos if not e_frase(g, palavras) for i in g]
         if saem:
             print(f"   tirando {NEGRITO}{len(saem)} vício{'' if len(saem) == 1 else 's'}{FIM} de linguagem:")
             for i in saem:
@@ -459,12 +557,7 @@ def main() -> None:
                 print(f"   {CINZA}{tempo(palavras[i][0])}{FIM}  {CINZA}…{antes}{FIM} "
                       f"{LARANJA}{RISCADO}{palavras[i][2].strip('[]')}{FIM} {CINZA}{depois}…{FIM}")
             print()
-            grupos: list[list[int]] = []  # "tipo assim" é um corte só
-            for i in saem:
-                if grupos and i == grupos[-1][-1] + 1:
-                    grupos[-1].append(i)
-                else:
-                    grupos.append([i])
+        if grupos:
             cortes = [(onde_cortar(audio, palavras[g[0]][0], palavras[g[0]][1])[0],
                        onde_cortar(audio, palavras[g[-1]][0], palavras[g[-1]][1])[1]) for g in grupos]
             fala = tirar(fala, cortes)
@@ -484,9 +577,14 @@ def main() -> None:
     print(f"   depois  {NEGRITO}{CIANO}{tempo(final)}{FIM}   {LARANJA}{max(0.0, 1 - final / total):.0%} mais curto{FIM}")
     if no_video:
         print(f"   legenda {NEGRITO}{len(no_video)} palavras{FIM}   {CINZA}texto em {arq_legenda.name}{FIM}")
-    vic = sum(cortada(p) for _, _, p in palavras)
+    grupos = grupos_cortados(palavras)
+    vic = sum(len(g) for g in grupos if not e_frase(g, palavras))
+    rep = sum(e_frase(g, palavras) for g in grupos)
     if vic:
         print(f"   vícios  {NEGRITO}{vic} tirado{'' if vic == 1 else 's'}{FIM}   {CINZA}entre colchetes no texto{FIM}")
+    if rep:
+        print(f"   frases  {NEGRITO}{rep} repetida{'' if rep == 1 else 's'} tirada{'' if rep == 1 else 's'}{FIM}   "
+              f"{CINZA}fica a última{FIM}")
     print(f"   {CINZA}pronto em {time.time() - inicio:.0f} s →{FIM} {destino.name}\n")
 
 

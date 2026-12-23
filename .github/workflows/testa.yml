@@ -46,6 +46,18 @@ jobs:
           python robo.py "Ávila gravação.mp4" | tee saida.txt
           grep -q "2 palavras" saida.txt
           grep -q "1 tirado" saida.txt
+      - name: confere a frase repetida (sai a 1ª tentativa, fica a última)
+        run: |
+          python - <<'EOF'
+          import robo
+          def frase(s):
+              return [(i * 0.5, i * 0.5 + 0.4, w) for i, w in enumerate(s.split())]
+          p = frase("eu sempre travo na palavra paralele... eu sempre travo na palavra paralelepípedo.")
+          assert robo.repetidas(p) == list(range(6)), robo.repetidas(p)
+          p = frase("Ontem ele aprendeu a cortar. Hoje ele aprendeu a legendar.")
+          assert robo.repetidas(p) == [], robo.repetidas(p)
+          print("frase repetida: ok")
+          EOF
       - name: confere que o silêncio e o [né] saíram
         run: |
           python - <<'EOF'
