@@ -5,6 +5,7 @@ Dia 1: corta os silêncios.
 Dia 2: põe a legenda, palavra por palavra, com a palavra falada acesa.
 Dia 3: tira os "né", os "tipo" e os "é…".
 Dia 4: tira a frase que você errou e repetiu: fica a última.
+Dia 5: dá um zoom a cada corte, e o pulo some.
 
 Uso:  python3 robo.py meu-video.mov
 """
@@ -22,7 +23,7 @@ import textwrap
 import time
 from pathlib import Path
 
-DIA = 4
+DIA = 5
 PASTA = Path(__file__).resolve().parent
 CIANO, LARANJA, CINZA, NEGRITO, RISCADO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[9m", "\033[0m"
 INSTALAR_FFMPEG = {"darwin": "brew install ffmpeg", "win32": "winget install Gyan.FFmpeg"}
@@ -446,11 +447,39 @@ def faixa_de_legenda(palavras: list[Palavra], larg: int, alt_video: int, cor: st
     return round(alt_video * altura / 100 - alt / 2)
 
 
+def zooms(fala: list[tuple[float, float]], zoom: float) -> list[float]:
+    """O tamanho da imagem em cada trecho: troca entre 1 (normal) e `zoom` a cada corte, como se fossem duas câmeras.
+    Cada tamanho fica pelo menos 1 s na tela: com cortes muito juntos, trocar em todos faria a imagem piscar."""
+    escalas, desde = [1.0], 0.0
+    for a, b in fala[:-1]:
+        desde += b - a
+        troca = desde >= 1.0
+        escalas.append((zoom if escalas[-1] == 1 else 1.0) if troca else escalas[-1])
+        desde = 0.0 if troca else desde
+    return escalas
+
+
+def barra_zoom(fala: list[tuple[float, float]], escalas: list[float], largura: int = 44) -> str:
+    """Linha do tempo do vídeo editado: bloco baixo é a imagem normal, bloco alto é a imagem mais perto."""
+    fins = [sum(b - a for a, b in fala[:i + 1]) for i in range(len(fala))]
+    cols = [next(e for f, e in zip(fins, escalas) if (i + 0.5) * fins[-1] / largura <= f) for i in range(largura)]
+    return "".join(f"{CIANO}▄" if e == 1 else f"{NEGRITO}█{FIM}" for e in cols) + FIM
+
+
 def editar(video: Path, fala: list[tuple[float, float]], destino: Path, total_saida: float,
-           legenda: tuple[Path, int] | None) -> None:
-    """Corta os silêncios e, se tiver, põe a faixa de legenda por cima. Tudo numa passada do ffmpeg."""
+           legenda: tuple[Path, int] | None, escalas: list[float], foco: float) -> None:
+    """Corta os silêncios, dá o zoom e, se tiver, põe a faixa de legenda por cima. Tudo numa passada do ffmpeg.
+    A legenda entra depois do zoom: a imagem cresce e a letra fica do mesmo tamanho, no mesmo lugar."""
+    larg, alt = tamanho(video)
+
+    def aproxima(e: float) -> str:  # aumenta e corta a sobra; o ponto do foco (os olhos) não sai do lugar
+        if e == 1:
+            return ""
+        w, h = round(larg * e / 2) * 2, round(alt * e / 2) * 2
+        return f",scale={w}:{h}:flags=lanczos,crop={larg}:{alt}:{(w - larg) // 2}:{round((h - alt) * foco / 100)}"
+
     grafo = "".join(  # 10 ms de fade em cada ponta: o corte no meio da fala não estala
-        f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}];"
+        f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS{aproxima(escalas[i])}{',setsar=1' if max(escalas) > 1 else ''}[v{i}];"
         f"[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS,"
         f"afade=t=in:d=0.01,afade=t=out:st={max(0.0, b - a - 0.01):.3f}:d=0.01[a{i}];"
         for i, (a, b) in enumerate(fala)
@@ -488,8 +517,14 @@ def main() -> None:
     p.add_argument("--sem-legenda", action="store_true", help="só corta os silêncios")
     p.add_argument("--cor", default="#FFD60A", help="cor da palavra falada (padrão: #FFD60A, amarelo)")
     p.add_argument("--altura", type=float, default=72, help="onde fica a legenda, em %% da altura do vídeo (padrão: 72)")
+    p.add_argument("--zoom", type=float, default=115, help="tamanho da imagem nos trechos com zoom, em %% (padrão: 115; 100 desliga)")
+    p.add_argument("--foco", type=float, default=42, help="altura dos olhos, em %% da altura do vídeo: o zoom cresce em volta deles (padrão: 42)")
     p.add_argument("--modelo", default="large-v3-turbo", help="modelo do Whisper; 'small' é mais leve e erra mais")
     args = p.parse_args()
+    if not 100 <= args.zoom <= 200:
+        p.error("--zoom vai de 100 (sem zoom) a 200")
+    if not 0 <= args.foco <= 100:
+        p.error("--foco vai de 0 (topo) a 100 (pé do vídeo)")
     if os.name == "nt":
         os.system("")  # liga as cores no terminal antigo do Windows
 
@@ -564,13 +599,19 @@ def main() -> None:
     total_saida = sum(b - a for a, b in fala)
     no_video = para_o_editado([w for w in palavras if not cortada(w[2])], fala)
 
+    escalas = zooms(fala, args.zoom / 100)
+    trocas = sum(a != b for a, b in zip(escalas, escalas[1:]))
+    if trocas:
+        print(f"   dando zoom em {NEGRITO}{trocas} corte{'' if trocas == 1 else 's'}{FIM} (100% ↔ {args.zoom:g}%):")
+        print(f"   {barra_zoom(fala, escalas)}\n")
+
     destino = args.video.with_name(f"{args.video.stem}-editado.mp4")
     with tempfile.TemporaryDirectory() as tmp:
         legenda = None
         if no_video:
             larg, alt = tamanho(args.video)
             legenda = (Path(tmp) / "legenda.ffconcat", faixa_de_legenda(no_video, larg, alt, args.cor, args.altura, Path(tmp)))
-        editar(args.video, fala, destino, total_saida, legenda)
+        editar(args.video, fala, destino, total_saida, legenda, escalas, args.foco)
 
     final = duracao(destino)
     print(f"\n   antes   {tempo(total)}")
@@ -585,6 +626,8 @@ def main() -> None:
     if rep:
         print(f"   frases  {NEGRITO}{rep} repetida{'' if rep == 1 else 's'} tirada{'' if rep == 1 else 's'}{FIM}   "
               f"{CINZA}fica a última{FIM}")
+    if trocas:
+        print(f"   zoom    {NEGRITO}{trocas} corte{'' if trocas == 1 else 's'}{FIM}   {CINZA}100% ↔ {args.zoom:g}%{FIM}")
     print(f"   {CINZA}pronto em {time.time() - inicio:.0f} s →{FIM} {destino.name}\n")
 
 

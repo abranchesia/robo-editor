@@ -46,6 +46,7 @@ jobs:
           python robo.py "Ávila gravação.mp4" | tee saida.txt
           grep -q "2 palavras" saida.txt
           grep -q "1 tirado" saida.txt
+          grep -q "zoom em .*1 corte" saida.txt
       - name: confere a frase repetida (sai a 1ª tentativa, fica a última)
         run: |
           python - <<'EOF'
@@ -57,6 +58,16 @@ jobs:
           p = frase("Ontem ele aprendeu a cortar. Hoje ele aprendeu a legendar.")
           assert robo.repetidas(p) == [], robo.repetidas(p)
           print("frase repetida: ok")
+          EOF
+      - name: confere o zoom (troca a cada corte, mas cada tamanho fica pelo menos 1 s na tela)
+        run: |
+          python - <<'EOF'
+          import robo
+          assert robo.zooms([(0, 2), (3, 5), (6, 8)], 1.15) == [1, 1.15, 1]
+          assert robo.zooms([(0, 2), (3, 3.5), (4, 6), (7, 9)], 1.15) == [1, 1.15, 1.15, 1]
+          assert robo.zooms([(0, 2)], 1.15) == [1]
+          assert robo.zooms([(0, 2), (3, 5)], 1) == [1, 1]
+          print("zoom: ok")
           EOF
       - name: confere que o silêncio e o [né] saíram
         run: |
