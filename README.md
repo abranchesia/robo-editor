@@ -13,6 +13,7 @@ Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo edi
 | 3 | Tirar os "né", os "tipo" e os "é…" |
 | 4 | Tirar a frase que você errou e repetiu: fica a última |
 | 5 | Dar um zoom a cada corte, para esconder o pulo |
+| 6 | Som de estúdio: tira o chiado e acerta o volume |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -66,6 +67,14 @@ Quando o robô corta uma pausa, a sua cabeça "pula" de um lugar para outro. Par
 
 Dois cortes com menos de 1 segundo entre eles contam como um só, para a imagem não piscar. O zoom cresce em volta dos olhos. Se o seu rosto fica mais para baixo ou mais para cima no vídeo, ajuste o `--foco`. Não quer zoom? `--zoom 100`.
 
+### O som de estúdio
+
+Quando você fica calado, sobra só o barulho da sala: o ventilador, o ar-condicionado, o chiado do celular. O robô aprende como é esse barulho e abaixa ele no vídeo inteiro, sem mexer na voz. Depois acerta o volume: a voz baixa sobe (até -16 LUFS), e um limitador segura os gritos para não estourar.
+
+Ele tira barulho **constante**. Cachorro latindo, buzina e gente falando atrás continuam no vídeo. Se o barulho for quase tão alto quanto a sua voz, o robô não tenta limpar, só acerta o volume. O som sai em mono.
+
+Quer o som como você gravou? `--som-original`.
+
 ### Não programa? Peça para a IA
 
 Abra o Claude Code (ou outro agente de IA no terminal) e cole:
@@ -79,11 +88,12 @@ Abra o Claude Code (ou outro agente de IA no terminal) e cole:
 | `--limiar` | `-32` | Volume, em dB, abaixo do qual conta como silêncio. Sala barulhenta? Tente `-30`. |
 | `--pausa` | `0.5` | Pausa mínima, em segundos, para cortar. |
 | `--folga` | `0.15` | Respiro mantido antes e depois de cada fala, para não comer sílaba. |
-| `--sem-legenda` | | Só corta os silêncios. |
+| `--sem-legenda` | | Só corta os silêncios: sem legenda e sem mexer no som. |
 | `--cor` | `#FFD60A` | Cor da palavra falada (amarelo). Exemplo: `--cor "#3FE0FF"`. |
 | `--altura` | `72` | Onde fica a legenda, em % da altura do vídeo. Mais alto na tela = número menor. |
 | `--zoom` | `115` | Tamanho da imagem nos trechos com zoom, em %. `100` desliga. |
 | `--foco` | `42` | Altura dos olhos, em % da altura do vídeo: o zoom cresce em volta deles. |
+| `--som-original` | | Não mexe no som: nem no chiado, nem no volume. |
 | `--modelo` | `large-v3-turbo` | Modelo do Whisper. Computador fraco? `--modelo small`, que é mais leve e erra mais. |
 
 Exemplo: `python3 robo.py video.mov --pausa 0.8 --altura 65`

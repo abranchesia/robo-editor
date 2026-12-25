@@ -6,6 +6,7 @@ Dia 2: põe a legenda, palavra por palavra, com a palavra falada acesa.
 Dia 3: tira os "né", os "tipo" e os "é…".
 Dia 4: tira a frase que você errou e repetiu: fica a última.
 Dia 5: dá um zoom a cada corte, e o pulo some.
+Dia 6: som de estúdio: tira o chiado e acerta o volume.
 
 Uso:  python3 robo.py meu-video.mov
 """
@@ -21,9 +22,10 @@ import sys
 import tempfile
 import textwrap
 import time
+import wave
 from pathlib import Path
 
-DIA = 5
+DIA = 6
 PASTA = Path(__file__).resolve().parent
 CIANO, LARANJA, CINZA, NEGRITO, RISCADO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[9m", "\033[0m"
 INSTALAR_FFMPEG = {"darwin": "brew install ffmpeg", "win32": "winget install Gyan.FFmpeg"}
@@ -447,6 +449,90 @@ def faixa_de_legenda(palavras: list[Palavra], larg: int, alt_video: int, cor: st
     return round(alt_video * altura / 100 - alt / 2)
 
 
+def nivel(audio, passo: int):
+    """O volume, em dB, de cada pedaço de `passo` amostras."""
+    import numpy as np
+    n = len(audio) // passo
+    return 10 * np.log10((audio[:n * passo].reshape(n, passo) ** 2).mean(axis=1) + 1e-10)
+
+
+def sem_chiado(audio, taxa: int = 48000, corte: float = 24):
+    """Tira o barulho de fundo (chiado, ventilador, ar-condicionado). O robô aprende como é o barulho nos 10% mais
+    quietos do vídeo, quando ninguém fala, e abaixa `corte` dB só as frequências em que o barulho ganha da voz.
+    Devolve None quando não tem o que limpar, ou quando não dá para separar o barulho da voz."""
+    import numpy as np
+    n, passo = 2048, 512
+    janela = np.sqrt(np.hanning(n + 1)[:n])
+    x = np.pad(audio, (n, n + passo))
+    inicios = range(0, len(x) - n, passo)
+    volumes = nivel(audio, passo)[:-n // passo]  # sem o finzinho: ali não cabe um pedaço inteiro
+    if len(volumes) < 40:
+        return None
+    ordem = [i for i in np.argsort(volumes) if volumes[i] > -95][:len(volumes) // 10]  # silêncio digital não é barulho
+    if not ordem:
+        return None
+    fundo, voz = volumes[ordem].mean(), np.percentile(volumes, 90)
+    if fundo < -70 or voz - fundo < 8:
+        return None
+    barulho = np.mean([np.abs(np.fft.rfft(audio[i * passo:i * passo + n] * janela, n)) ** 2 for i in ordem], axis=0) * 2 + 1e-12
+    minimo = 10 ** (-corte / 20)
+    graves = np.fft.rfftfreq(n, 1 / taxa) < 70  # abaixo da voz só tem ronco e batida na mesa
+    saida, antes = np.zeros(len(x)), np.zeros(n // 2 + 1)
+    for i in inicios:
+        espectro = np.fft.rfft(x[i:i + n] * janela)
+        forca = np.abs(espectro) ** 2 / barulho
+        voz_ = 0.96 * antes + 0.04 * np.maximum(forca - 1, 0)  # olha o pedaço anterior: sem isso, o som fica "de robô"
+        ganho = np.maximum(voz_ / (1 + voz_), minimo)
+        antes = ganho ** 2 * forca
+        ganho[graves] = 0
+        saida[i:i + n] += np.fft.irfft(espectro * ganho) * janela
+    return (saida[n:n + len(audio)] / 2).astype(np.float32)
+
+
+def lufs(arquivo: Path) -> float:
+    """O volume que a gente ouve, em LUFS: conta mais o que o ouvido escuta melhor."""
+    saida = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-nostdin", "-i", str(arquivo), "-af", "ebur128", "-f", "null", "-"],
+                           capture_output=True, encoding="utf-8", errors="replace").stderr
+    return float(re.findall(r"I: +(-?[\d.]+) LUFS", saida)[-1])
+
+
+def som_de_estudio(video: Path, destino: Path, alvo: float = -16) -> dict:
+    """Tira o chiado e leva a voz para `alvo` LUFS. Grava o som novo em `destino` e devolve as medidas."""
+    import numpy as np
+    taxa = 48000
+    bruto = np.frombuffer(subprocess.run(  # first_pts=0: se o som começa depois da imagem, continua no lugar
+        ["ffmpeg", "-v", "error", "-nostdin", "-i", str(video), "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0",
+         "-ac", "1", "-ar", str(taxa), "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32)
+    limpo = sem_chiado(bruto, taxa)
+
+    def gravar(audio, arq: Path) -> float:
+        with wave.open(str(arq), "wb") as w:
+            w.setparams((1, 2, taxa, 0, "NONE", ""))
+            w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+        return lufs(arq)
+
+    meio = destino.with_name("meio.wav")
+    antes = gravar(bruto, meio)
+    agora = antes if limpo is None else gravar(limpo, meio)
+    ganho = min(alvo - agora, 30) if agora > -60 else 0  # vídeo mudo fica mudo
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(meio), "-af",  # o limitador segura os picos
+                    f"volume={ganho:.2f}dB,alimiter=limit=0.8:level=disabled", "-ar", str(taxa), str(destino)], check=True)
+    pronto = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(destino), "-f", "f32le", "-"],
+                                          capture_output=True, check=True).stdout, np.float32)
+    fundo = [float(np.percentile(nivel(a, taxa // 20), 10)) for a in (bruto, pronto)]
+    return {"antes": antes, "depois": lufs(destino), "chiado": fundo, "limpou": limpo is not None, "ganho": ganho,
+            "queda": fundo[0] - fundo[1] + ganho,  # em relação à voz, que subiu `ganho`
+            "ondas": [onda(bruto), onda(pronto)]}
+
+
+def onda(audio, largura: int = 40) -> str:
+    """O desenho do volume ao longo do vídeo, de -60 dB (baixo) a -12 dB (alto)."""
+    import numpy as np
+    volumes = nivel(audio, 2400)
+    colunas = [np.percentile(c, 30) if len(c) else -60 for c in np.array_split(volumes, largura)]
+    return "".join("▁▂▃▄▅▆▇█"[int(np.clip((v + 60) / 48 * 8, 0, 7))] for v in colunas)
+
+
 def zooms(fala: list[tuple[float, float]], zoom: float) -> list[float]:
     """O tamanho da imagem em cada trecho: troca entre 1 (normal) e `zoom` a cada corte, como se fossem duas câmeras.
     Cada tamanho fica pelo menos 1 s na tela: com cortes muito juntos, trocar em todos faria a imagem piscar."""
@@ -467,7 +553,7 @@ def barra_zoom(fala: list[tuple[float, float]], escalas: list[float], largura: i
 
 
 def editar(video: Path, fala: list[tuple[float, float]], destino: Path, total_saida: float,
-           legenda: tuple[Path, int] | None, escalas: list[float], foco: float) -> None:
+           legenda: tuple[Path, int] | None, escalas: list[float], foco: float, som: Path | None = None) -> None:
     """Corta os silêncios, dá o zoom e, se tiver, põe a faixa de legenda por cima. Tudo numa passada do ffmpeg.
     A legenda entra depois do zoom: a imagem cresce e a letra fica do mesmo tamanho, no mesmo lugar."""
     larg, alt = tamanho(video)
@@ -480,15 +566,15 @@ def editar(video: Path, fala: list[tuple[float, float]], destino: Path, total_sa
 
     grafo = "".join(  # 10 ms de fade em cada ponta: o corte no meio da fala não estala
         f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS{aproxima(escalas[i])}{',setsar=1' if max(escalas) > 1 else ''}[v{i}];"
-        f"[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS,"
+        f"[{0 if som is None else 1}:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS,"
         f"afade=t=in:d=0.01,afade=t=out:st={max(0.0, b - a - 0.01):.3f}:d=0.01[a{i}];"
         for i, (a, b) in enumerate(fala)
     )
     grafo += "".join(f"[v{i}][a{i}]" for i in range(len(fala))) + f"concat=n={len(fala)}:v=1:a=1[v][a]"
-    entradas = ["-i", str(video)]
+    entradas = ["-i", str(video)] + (["-i", str(som)] if som else [])
     if legenda:
         entradas += ["-f", "concat", "-i", str(legenda[0])]
-        grafo += f";[v][1:v]overlay=0:{legenda[1]}[vl]"
+        grafo += f";[v][{2 if som else 1}:v]overlay=0:{legenda[1]}[vl]"
     proc = subprocess.Popen(
         ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", *entradas,
          "-filter_complex", grafo, "-map", "[vl]" if legenda else "[v]", "-map", "[a]",
@@ -519,6 +605,7 @@ def main() -> None:
     p.add_argument("--altura", type=float, default=72, help="onde fica a legenda, em %% da altura do vídeo (padrão: 72)")
     p.add_argument("--zoom", type=float, default=115, help="tamanho da imagem nos trechos com zoom, em %% (padrão: 115; 100 desliga)")
     p.add_argument("--foco", type=float, default=42, help="altura dos olhos, em %% da altura do vídeo: o zoom cresce em volta deles (padrão: 42)")
+    p.add_argument("--som-original", action="store_true", help="não mexe no som: nem no chiado, nem no volume")
     p.add_argument("--modelo", default="large-v3-turbo", help="modelo do Whisper; 'small' é mais leve e erra mais")
     args = p.parse_args()
     if not 100 <= args.zoom <= 200:
@@ -539,9 +626,17 @@ def main() -> None:
     total = duracao(args.video, "a:0")
     print(f"\n{NEGRITO}🤖 robô editor{FIM} {CINZA}· dia {DIA} de 15{FIM}")
     print(f"   vídeo: {args.video.name} ({tempo(total)})\n")
+    pasta_tmp = tempfile.TemporaryDirectory()
+    som, medidas = None, None
+    if not args.sem_legenda and not args.som_original:
+        print("   limpando o som...")
+        som = Path(pasta_tmp.name) / "som.wav"
+        medidas = som_de_estudio(args.video, som)
+        print(f"   {CINZA}antes {FIM} {LARANJA}{medidas['ondas'][0]}{FIM}")
+        print(f"   {CINZA}depois{FIM} {CIANO}{medidas['ondas'][1]}{FIM}\n")
     print("   ouvindo o áudio...")
 
-    sil = silencios(args.video, args.limiar, args.pausa, total)
+    sil = silencios(som or args.video, args.limiar, args.pausa, total)
     if not sil and args.sem_legenda:
         sys.exit("   não achei nenhum silêncio: nada para cortar.")
     fala = trechos_de_fala(sil, total, args.folga)
@@ -606,12 +701,12 @@ def main() -> None:
         print(f"   {barra_zoom(fala, escalas)}\n")
 
     destino = args.video.with_name(f"{args.video.stem}-editado.mp4")
-    with tempfile.TemporaryDirectory() as tmp:
+    with pasta_tmp as tmp:
         legenda = None
         if no_video:
             larg, alt = tamanho(args.video)
             legenda = (Path(tmp) / "legenda.ffconcat", faixa_de_legenda(no_video, larg, alt, args.cor, args.altura, Path(tmp)))
-        editar(args.video, fala, destino, total_saida, legenda, escalas, args.foco)
+        editar(args.video, fala, destino, total_saida, legenda, escalas, args.foco, som)
 
     final = duracao(destino)
     print(f"\n   antes   {tempo(total)}")
@@ -628,6 +723,10 @@ def main() -> None:
               f"{CINZA}fica a última{FIM}")
     if trocas:
         print(f"   zoom    {NEGRITO}{trocas} corte{'' if trocas == 1 else 's'}{FIM}   {CINZA}100% ↔ {args.zoom:g}%{FIM}")
+    if medidas:
+        if medidas["limpou"] and medidas["queda"] >= 1:
+            print(f"   chiado  {NEGRITO}{medidas['queda']:.0f} dB mais baixo{FIM}   {CINZA}em relação à voz{FIM}")
+        print(f"   volume  {NEGRITO}{medidas['depois']:.0f} LUFS{FIM}   {CINZA}era {medidas['antes']:.0f}{FIM}")
     print(f"   {CINZA}pronto em {time.time() - inicio:.0f} s →{FIM} {destino.name}\n")
 
 
