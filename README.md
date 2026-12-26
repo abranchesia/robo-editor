@@ -4,6 +4,19 @@ Um robô que edita Reels sozinho, construído em 15 dias, um pedaço por dia, na
 
 Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo editado e legendado.
 
+## Use agora, sem instalar nada
+
+### 👉 [robo-editor.abranches-ia.com.br](https://robo-editor.abranches-ia.com.br)
+
+Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar e baixe. É de graça e sem cadastro.
+
+- **O seu vídeo não vai para a internet.** Quem edita é o seu próprio computador, dentro do navegador.
+- **Na primeira vez demora mais:** ele baixa o Whisper, que escuta a sua voz (uns 560 MB, ou 250 MB num computador sem placa de vídeo compatível). Depois fica guardado.
+- **Errou uma palavra ou um corte?** Clique na palavra para corrigir, cortar do vídeo ou trazer de volta. Depois clique em Editar de novo.
+- **No celular ele não edita:** a página só manda o link para você abrir no computador.
+
+O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
+
 ## O que ele já sabe fazer
 
 | Dia | O robô aprendeu |
@@ -14,12 +27,13 @@ Você grava o vídeo bruto, com as pausas e tudo, e o robô devolve o vídeo edi
 | 4 | Tirar a frase que você errou e repetiu: fica a última |
 | 5 | Dar um zoom a cada corte, para esconder o pulo |
 | 6 | Som de estúdio: tira o chiado e acerta o volume |
+| 7 | Virar um [site](https://robo-editor.abranches-ia.com.br): arrasta o vídeo e clica em Editar |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
-## Como usar
+## Como usar no Terminal
 
-Funciona no Mac, no Windows e no Linux. Precisa do Python 3.9 ou mais novo, do ffmpeg e do git.
+Para quem programa. Funciona no Mac, no Windows e no Linux. Precisa do Python 3.9 ou mais novo, do ffmpeg e do git.
 
 | Sistema | Instale |
 |---|---|
@@ -75,7 +89,7 @@ Ele tira barulho **constante**. Cachorro latindo, buzina e gente falando atrás 
 
 Quer o som como você gravou? `--som-original`.
 
-### Não programa? Peça para a IA
+### Prefere que a IA instale?
 
 Abra o Claude Code (ou outro agente de IA no terminal) e cole:
 
@@ -100,4 +114,4 @@ Exemplo: `python3 robo.py video.mov --pausa 0.8 --altura 65`
 
 ## Licença
 
-MIT: use, mude e compartilhe à vontade. A fonte da legenda é a [Poppins](https://github.com/itfoundry/Poppins), com a licença OFL que está em `fontes/`.
+MIT: use, mude e compartilhe à vontade. A fonte da legenda é a [Poppins](https://github.com/itfoundry/Poppins), com a licença OFL que está em `fontes/`. O site usa também a [Space Grotesk](https://github.com/floriankarsten/space-grotesk) (OFL) e o [Mediabunny](https://mediabunny.dev) (MPL-2.0), com as licenças em `site/`.

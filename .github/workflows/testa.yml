@@ -60,6 +60,8 @@ jobs:
           grep -Eq "volume .*-1[67] LUFS" som.txt
           python robo.py chiado.mp4 --som-original | tee original.txt
           ! grep -q "LUFS" original.txt
+      - name: confere o cérebro do site (as mesmas regras do robo.py, em JavaScript)
+        run: node site/testes/confere.mjs
       - name: confere a frase repetida (sai a 1ª tentativa, fica a última)
         run: |
           python - <<'EOF'
@@ -68,6 +70,8 @@ jobs:
               return [(i * 0.5, i * 0.5 + 0.4, w) for i, w in enumerate(s.split())]
           p = frase("eu sempre travo na palavra paralele... eu sempre travo na palavra paralelepípedo.")
           assert robo.repetidas(p) == list(range(6)), robo.repetidas(p)
+          p = frase("eu gravei esse vídeo com muitos erros, com pausas, com... com chiados. Eu gravei esse vídeo com erros, com pausas, com chiados.")
+          assert robo.repetidas(p) == list(range(12)), robo.repetidas(p)
           p = frase("Ontem ele aprendeu a cortar. Hoje ele aprendeu a legendar.")
           assert robo.repetidas(p) == [], robo.repetidas(p)
           print("frase repetida: ok")

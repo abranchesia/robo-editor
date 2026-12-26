@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robô editor</title>
+<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom e limpa o som. De graça, e o vídeo não sai do seu computador.">
+<meta property="og:title" content="Robô editor">
+<meta property="og:description" content="Arraste o vídeo, e o robô edita. De graça, e o vídeo não sai do seu computador.">
+<meta name="theme-color" content="#070B14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='%233FE0FF' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M20 3v7M14 28.5h12'/%3E%3Crect x='5' y='10' width='30' height='24' rx='7'/%3E%3Ccircle cx='14' cy='21' r='2'/%3E%3Ccircle cx='26' cy='21' r='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3v7M14 28.5h12"/><rect x="5" y="10" width="30" height="24" rx="7"/><circle cx="14" cy="21" r="2"/><circle cx="26" cy="21" r="2"/></svg>
+  <b>Robô editor</b>
+  <a href="https://github.com/abranchesia/robo-editor">Código aberto</a>
+</header>
+
+<main>
+  <label id="palco" for="arquivo">
+    <input id="arquivo" type="file" accept="video/*,.mov,.mp4,.m4v">
+    <span id="convite"><strong>Arraste o vídeo para cá</strong>ou clique para escolher</span>
+    <canvas id="tela" hidden></canvas>
+    <video id="video" controls playsinline hidden></video>
+  </label>
+
+  <section id="painel">
+    <h1>Solte o vídeo bruto. O&nbsp;robô devolve ele editado.</h1>
+    <p>Tudo acontece neste navegador: o seu vídeo não vai para a internet. Use no computador, com o Chrome ou o Edge.</p>
+    <div id="celular">
+      <strong>Abra no computador</strong>
+      <span>No celular ele não edita. Mande o link para você e abra no Chrome: <b>robo-editor.abranches-ia.com.br</b></span>
+      <button id="mandar" type="button">Mandar o link</button>
+    </div>
+    <form id="opcoes">
+      <label><input type="checkbox" name="silencios" checked><span>Cortar as pausas</span></label>
+      <label><input type="checkbox" name="legenda" checked><span>Legenda, palavra por palavra</span></label>
+      <label><input type="checkbox" name="vicios" checked><span>Tirar os “né” e os “tipo”</span></label>
+      <label><input type="checkbox" name="repetidas" checked><span>Errou e repetiu? Fica a última</span></label>
+      <label><input type="checkbox" name="zoom" checked><span>Zoom a cada corte</span></label>
+      <label><input type="checkbox" name="som" checked><span>Som de estúdio</span></label>
+      <details>
+        <summary>Ajustes</summary>
+        <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
+        <label>Altura da legenda <input type="range" name="altura" min="15" max="90" value="72"></label>
+        <label>Tamanho do zoom <input type="range" name="tamanho" min="105" max="150" value="115"></label>
+        <label>Altura dos olhos <input type="range" name="foco" min="10" max="80" value="42"></label>
+        <label>Pausa mínima, em segundos <input type="number" name="pausa" min="0.2" max="3" step="0.1" value="0.5"></label>
+      </details>
+    </form>
+    <div id="acoes">
+      <button id="editar" disabled>Editar</button>
+      <a id="baixar" class="botao" hidden>Baixar o vídeo</a>
+      <button id="trocar" class="leve" hidden>Trocar de vídeo</button>
+    </div>
+    <div id="andamento" role="status" aria-live="polite"><span id="fase"></span><progress id="barra" max="1" value="0" hidden></progress></div>
+  </section>
+</main>
+
+<section id="tempo" hidden>
+  <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai"></canvas>
+  <p id="resumo"></p>
+</section>
+
+<section id="texto" hidden>
+  <h2>O que ele ouviu</h2>
+  <p>Clique numa palavra para corrigir, cortar do vídeo ou trazer de volta. Depois, edite de novo: ele não precisa escutar outra vez.</p>
+  <div id="palavras"></div>
+  <form id="correcao" hidden>
+    <input id="palavra" aria-label="Palavra" autocomplete="off">
+    <button>Salvar</button>
+    <button type="button" id="alternar" class="leve"></button>
+  </form>
+</section>
+
+<footer>
+  <p>Feito em público, um recurso por dia, na série do <a href="https://instagram.com/abranches.ia">@abranches.ia</a>. Para usar no Terminal, veja o <a href="https://github.com/abranchesia/robo-editor">GitHub</a>.</p>
+</footer>
+</body>
+</html>

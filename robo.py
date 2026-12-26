@@ -7,6 +7,7 @@ Dia 3: tira os "né", os "tipo" e os "é…".
 Dia 4: tira a frase que você errou e repetiu: fica a última.
 Dia 5: dá um zoom a cada corte, e o pulo some.
 Dia 6: som de estúdio: tira o chiado e acerta o volume.
+Dia 7: vira um site, que edita no navegador (pasta site/).
 
 Uso:  python3 robo.py meu-video.mov
 """
@@ -25,7 +26,7 @@ import time
 import wave
 from pathlib import Path
 
-DIA = 6
+DIA = 7
 PASTA = Path(__file__).resolve().parent
 CIANO, LARANJA, CINZA, NEGRITO, RISCADO, FIM = "\033[96m", "\033[38;5;208m", "\033[90m", "\033[1m", "\033[9m", "\033[0m"
 INSTALAR_FFMPEG = {"darwin": "brew install ffmpeg", "win32": "winget install Gyan.FFmpeg"}
@@ -271,9 +272,9 @@ def repetidas(palavras: list[Palavra], fora=()) -> list[int]:
     w = [limpa(palavras[i][2]) for i in idx]
 
     saem: list[int] = []
-    j = 0
+    j = fica = 0  # antes de "fica" já saiu: o resto da 2ª tentativa não se compara com a 1ª
     while j < len(w) - 3:
-        for i in range(max(0, j - 40), j):
+        for i in range(max(fica, j - 40), j):
             m = 0
             while i + m < j and j + m < len(w) and w[i + m] == w[j + m]:
                 m += 1
@@ -282,6 +283,7 @@ def repetidas(palavras: list[Palavra], fora=()) -> list[int]:
             if (m >= 4 and palavras[idx[j]][0] - primeira[0][0] <= 20
                     and min(sum(b - a for a, b, _ in x) / len(x) for x in (primeira, segunda)) >= 0.08):
                 saem += range(idx[i], idx[j])
+                fica = j
                 j += m  # o começo da 2ª tentativa fica: não procura repetição dentro dele
                 break
         else:
