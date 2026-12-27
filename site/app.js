@@ -311,7 +311,7 @@ $("mandar").onclick = async () => {
 };
 $("trocar").onclick = () => $("arquivo").click();
 $("arquivo").onchange = (e) => (receber(e.target.files[0]), (e.target.value = ""));
-$("palco").onclick = (e) => $("palco").classList.contains("cheio") && e.preventDefault(); // com vídeo aberto, o clique é do player
+$("palco").onclick = (e) => { if ($("palco").classList.contains("cheio")) e.preventDefault(); }; // com vídeo aberto, o clique é do player. As chaves importam: devolver false cancelaria o clique que abre a escolha do arquivo
 for (const tipo of ["dragover", "dragleave", "drop"]) addEventListener(tipo, (e) => {
   e.preventDefault();
   $("palco").classList.toggle("solta", tipo === "dragover");
