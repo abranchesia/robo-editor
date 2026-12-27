@@ -1,0 +1,8 @@
+{
+  "name": "robo-editor-site",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.1"
+  }
+}

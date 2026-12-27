@@ -9,6 +9,7 @@ const minuto = (t) => `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) 
 const contar = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 const soma = (trechos) => trechos.reduce((t, [a, b]) => t + b - a, 0);
 const pintar = () => new Promise((r) => setTimeout(r, 30)); // deixa a tela mostrar a fase antes de uma conta pesada
+const avisar = (o_que, detalhe) => dispatchEvent(new CustomEvent("robo", { detail: { o_que, detalhe } })); // quem conta é o visita.js; sem ele, nada muda
 
 let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho }
 let ouvido = null, ocupado = false, aberta = -1, endereco = null;
@@ -23,6 +24,7 @@ function fase(texto, feito) {
 
 function erro(e) {
   console.error(e);
+  avisar("erro", e.message);
   fase(e.message);
   $("andamento").classList.add("erro");
 }
@@ -51,6 +53,7 @@ async function receber(arquivo) {
     $("video").src = endereco = URL.createObjectURL(arquivo);
     mostrar("video");
     fase(`${arquivo.name}, ${minuto(bruto.length / 48000)}. Pronto para editar.`);
+    avisar("video");
     $("editar").textContent = "Editar";
     $("editar").classList.remove("leve");
     desenharLinha([[0, bruto.length / 48000]]);
@@ -155,6 +158,7 @@ function marcar(palavras) {
 
 async function editar() {
   if (!atual || ocupado) return;
+  avisar("editar", [...opcoes].filter((o) => o.checked && (o.type === "checkbox" || opcoes.musica?.checked)).map((o) => (o.type === "radio" ? `música ${o.value}` : o.name)).join(", "));
   trabalhando(true);
   $("baixar").hidden = true;
   $("correcao").hidden = true;
@@ -214,6 +218,7 @@ async function editar() {
     $("editar").textContent = "Editar de novo";
     $("editar").classList.add("leve"); // agora o botão principal é o de baixar
     fase("Pronto. Confira o vídeo e baixe.");
+    avisar("pronto");
     contas({ total, final: soma(trechos), gancho: abre.length ? atual.palavras[frase.de][0] : null, sil: opcoes.silencios.checked ? sil.length : 0, escalas, som, legenda, precisaOuvir });
   } catch (e) {
     mostrar("video");
@@ -304,7 +309,7 @@ $("alternar").onclick = () => {
 $("opcoes").onsubmit = (e) => e.preventDefault();
 $("editar").onclick = editar;
 $("mandar").onclick = async () => {
-  const url = location.origin;
+  const url = `${location.origin}/?de=celular`;
   if (navigator.share) return navigator.share({ title: "Robô editor", url }).catch(() => {}); // fechou sem mandar: tudo bem
   const copiou = await navigator.clipboard?.writeText(url).then(() => true, () => false);
   $("mandar").textContent = copiou ? "Link copiado" : "Copie o link aqui em cima";

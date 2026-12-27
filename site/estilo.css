@@ -80,6 +80,7 @@ progress::-moz-progress-bar { background: var(--fica); }
   #opcoes { pointer-events: none; }
 }
 
+footer p + p { margin-top: 10px; }
 footer { margin-top: 64px; padding: 24px 0 40px; border-top: 1px solid var(--linha); font-size: 15px; }
 
 @media (max-width: 760px) {

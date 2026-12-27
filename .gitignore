@@ -7,3 +7,6 @@ __pycache__/
 .venv/
 *-legenda.txt
 saida.txt
+node_modules/
+.vercel
+.env*

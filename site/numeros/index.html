@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Números do robô</title>
+<meta name="theme-color" content="#070B14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' stroke='%233FE0FF' stroke-width='6' stroke-linecap='round'%3E%3Cpath d='M8 32V22M20 32V8M32 32V16'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../estilo.css">
+<style>
+main { display: block; }
+section { margin-top: 48px; }
+h1 b { display: block; font-size: clamp(72px, 13vw, 132px); line-height: 0.95; }
+header nav { display: flex; gap: 6px; margin-left: auto; }
+header nav button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: none; color: var(--cinza); font-size: 16px; font-weight: 500; }
+header nav button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fica); color: var(--claro); }
+#entrar { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12vh; }
+#entrar h1, #entrar p { width: 100%; }
+#entrar input { width: 280px; height: 48px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 10px; background: var(--fundo); color: inherit; font: inherit; }
+#recado { min-height: 26px; margin-top: 12px; }
+.duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(28px, 5vw, 72px); }
+
+/* as barras deitadas: nome, barra e número, na mesma linha */
+.barras { margin: 14px 0 0; padding: 0; list-style: none; }
+.barras li { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) 44px; align-items: center; gap: 14px; min-height: 38px; font-size: 16px; }
+.barras span { overflow-wrap: anywhere; line-height: 1.25; }
+.barras small { color: var(--cinza); font-size: 14px; white-space: nowrap; }
+.barras i { height: 12px; width: max(2px, calc(var(--n) * 100%)); border-radius: 0 4px 4px 0; background: var(--fica); }
+.barras b { text-align: right; font-variant-numeric: tabular-nums; }
+#caminho .barras li { grid-template-columns: 232px minmax(0, 1fr) 96px; min-height: 46px; font-size: 18px; }
+#caminho .barras i { height: 20px; }
+
+/* o gráfico por dia (ou por hora) */
+#colunas { display: flex; align-items: flex-end; height: 190px; margin-top: 34px; border-bottom: 1px solid var(--linha); }
+#colunas div { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+#colunas i { width: min(24px, calc(100% - 2px)); height: calc(var(--n) * 100%); border-radius: 4px 4px 0 0; background: var(--fica); }
+#colunas b { margin-bottom: 5px; font-size: 14px; font-variant-numeric: tabular-nums; }
+#colunas em { position: absolute; top: 100%; margin-top: 8px; color: var(--cinza); font-size: 13px; font-style: normal; white-space: nowrap; }
+#colunas div:hover, #colunas div:focus-visible { background: #ffffff0d; outline: 0; }
+#colunas div::after { content: attr(data-dica); position: absolute; z-index: 1; bottom: 100%; left: 50%; translate: var(--puxa, -50%) 0; padding: 8px 12px; border-radius: 8px; background: var(--linha); font-size: 14px; white-space: nowrap; opacity: 0; pointer-events: none; }
+#colunas div:hover::after, #colunas div:focus-visible::after { opacity: 1; }
+#dias { padding-bottom: 28px; }
+
+/* quem passou por aqui */
+#lista { margin-top: 14px; }
+#pessoas details { margin: 0; border-top: 1px solid var(--linha); }
+#pessoas summary { display: grid; grid-template-columns: 92px minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; width: auto; padding: 12px 0; line-height: 1.35; font-size: 16px; }
+#pessoas summary::-webkit-details-marker { display: none; }
+#pessoas summary strong { color: var(--claro); font-weight: 500; }
+#pessoas summary:hover { background: var(--fundo); }
+#pessoas ol { margin: 0 0 16px; padding: 0 0 0 108px; list-style: none; font-size: 15px; color: var(--cinza); }
+#pessoas li { padding: 3px 0; }
+#pessoas time { display: inline-block; min-width: 76px; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; }
+  header nav { width: 100%; margin: 0; }
+  .duas { grid-template-columns: minmax(0, 1fr); }
+  #caminho .barras li { grid-template-columns: minmax(0, 1fr) 96px; padding: 6px 0; gap: 4px 14px; }
+  #caminho .barras i { grid-row: 2; grid-column: 1 / -1; }
+  #pessoas summary { grid-template-columns: 76px minmax(0, 1fr); gap: 2px 12px; }
+  #pessoas summary span:nth-child(n + 3) { grid-column: 2; }
+  #pessoas ol { padding-left: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3v7M14 28.5h12"/><rect x="5" y="10" width="30" height="24" rx="7"/><circle cx="14" cy="21" r="2"/><circle cx="26" cy="21" r="2"/></svg>
+  <b>Números do robô</b>
+  <nav id="periodo" aria-label="Período" hidden>
+    <button type="button" data-dias="1">Hoje</button>
+    <button type="button" data-dias="7">7 dias</button>
+    <button type="button" data-dias="30">30 dias</button>
+  </nav>
+</header>
+<main>
+  <form id="entrar" hidden>
+    <h1>Quem entrou no robô</h1>
+    <input type="text" name="usuario" value="robo-editor" autocomplete="username" hidden>
+    <input id="senha" type="password" aria-label="Senha" placeholder="Senha" autocomplete="current-password" required>
+    <button>Entrar</button>
+  </form>
+  <p id="recado" role="status"></p>
+  <div id="contas" hidden>
+    <h1><b id="entraram"></b><span id="frase"></span></h1>
+    <p id="agora"></p>
+    <section id="caminho"><h2>Até onde eles foram</h2><ol class="barras"></ol></section>
+    <section id="dias"><h2 id="quando"></h2><div id="colunas"></div></section>
+    <section><h2>Onde clicaram</h2><p>Quantas pessoas clicaram em cada botão.</p><ol class="barras duas" id="cliques"></ol></section>
+    <div class="duas">
+      <section><h2>De onde vieram</h2><ol class="barras" id="origem"></ol></section>
+      <section><h2>Cidade</h2><ol class="barras" id="lugar"></ol></section>
+      <section><h2>Aparelho e navegador</h2><ol class="barras" id="navegador"></ol></section>
+      <section><h2>O que ligaram ao editar</h2><ol class="barras" id="ligaram"></ol></section>
+    </div>
+    <section id="falhas"><h2>Erros que apareceram</h2><ol class="barras" id="erros"></ol></section>
+    <section id="pessoas"><h2>Quem passou por aqui</h2><p>As 50 pessoas mais recentes. Clique numa para ver o que ela fez.</p><div id="lista"></div></section>
+  </div>
+</main>
+<footer><p>Horário de Brasília. A cidade vem da internet da pessoa e pode errar, mais ainda no 4G. O mesmo aparelho conta uma vez por dia. Quem abre este painel não entra na conta.</p></footer>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const FUSO = "America/Sao_Paulo";
+const PASSOS = { abriu: "Entrou", video: "Pôs um vídeo", editar: "Clicou em Editar", pronto: "O vídeo ficou pronto", baixou: "Baixou o vídeo", erro: "Deu erro" };
+const OPCOES = { silencios: "Cortar as pausas", legenda: "Legenda", vicios: "Tirar os “né”", repetidas: "Errou e repetiu", zoom: "Zoom", som: "Som de estúdio", gancho: "Gancho", musica: "Música", "música calma": "Música calma", "música animada": "Música animada", "música seria": "Música séria", "música minha": "Música da pessoa" };
+const ORIGENS = { direto: "Direto, sem link marcado", celular: "Link mandado pelo celular" };
+const bonito = (nome) => nome.replace(/^(Ligar|Desligar): (\w+)$/, (_, o, n) => `${o}: ${OPCOES[n] ?? n}`);
+const pessoas = (n) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`;
+let dias = 7;
+
+function por(tag, texto, atributos = {}) {
+  const el = document.createElement(tag);
+  el.append(...[texto].flat());
+  for (const [k, v] of Object.entries(atributos)) k === "--n" ? el.style.setProperty(k, v) : el.setAttribute(k, v);
+  return el;
+}
+
+/** Uma lista de barras deitadas: [nome, pessoas, detalhe]. */
+function barras(onde, itens, total = Math.max(...itens.map((x) => x[1]), 1)) {
+  onde.replaceChildren(...(itens.length ? itens.map(([nome, n, extra]) => por("li", [por("span", [nome, ...(extra ? [" ", por("small", extra)] : [])]), por("i", "", { "--n": n / total }), por("b", String(n))])) : [por("p", "Nada ainda.")]));
+}
+
+function desenhar(d) {
+  const c = d.caminho, hora = d.dias === 1;
+  $("entraram").textContent = c.entraram;
+  $("frase").textContent = `${c.entraram === 1 ? "pessoa entrou" : "pessoas entraram"} ${hora ? "hoje" : `em ${d.dias} dias`}`;
+  $("agora").textContent = `${c.agora ? `${pessoas(c.agora)} nos últimos 30 minutos.` : "Ninguém nos últimos 30 minutos."} ${c.videos === 1 ? "1 vídeo editado" : `${c.videos} vídeos editados`} no período.`;
+
+  const etapas = [["Entraram", c.entraram], ["Estavam no computador", c.computador], ["Puseram um vídeo", c.video], ["Clicaram em Editar", c.editaram], ["O vídeo ficou pronto", c.prontos], ["Baixaram", c.baixaram]];
+  const lista = $("caminho").querySelector("ol");
+  barras(lista, etapas, Math.max(c.entraram, 1));
+  lista.querySelectorAll("b").forEach((b, i) => i && c.entraram && b.append(" ", por("small", `${Math.round((etapas[i][1] / c.entraram) * 100)}%`)));
+
+  $("quando").textContent = hora ? "Por hora" : "Por dia";
+  const alto = Math.max(...d.porTempo.map((x) => x.entraram), 1), n = d.porTempo.length, cada = Math.ceil(n / (innerWidth < 760 ? 6 : 12)), maior = d.porTempo.findIndex((x) => x.entraram === alto);
+  $("colunas").replaceChildren(...d.porTempo.map((x, i) => {
+    const dica = `${x.nome}: ${pessoas(x.entraram)}, ${x.prontos} com vídeo pronto`;
+    const el = por("div", [...(x.entraram && (n <= 7 || i === maior) ? [por("b", String(x.entraram))] : []), por("i", "", { "--n": (x.entraram / alto) * 0.85 }), ...((n - 1 - i) % cada ? [] : [por("em", x.nome)])], { "data-dica": dica, "aria-label": dica, role: "img", tabindex: 0 });
+    el.style.setProperty("--puxa", i < n * 0.2 ? "-10%" : i > n * 0.8 ? "-90%" : "-50%");
+    return el;
+  }));
+
+  barras($("cliques"), d.cliques.map((x) => [bonito(x.nome ?? "?"), x.pessoas, x.vezes > x.pessoas ? `${x.vezes} vezes` : ""]));
+  for (const tipo of ["origem", "lugar", "navegador"]) barras($(tipo), d.chegada.filter((x) => x.tipo === tipo).slice(0, 12).map((x) => [ORIGENS[x.nome] ?? x.nome, x.pessoas]));
+  barras($("ligaram"), d.opcoes.map((x) => [OPCOES[x.nome] ?? x.nome, x.pessoas]));
+  $("falhas").hidden = !d.erros.length;
+  barras($("erros"), d.erros.map((x) => [x.nome ?? "Sem detalhe", x.pessoas]));
+
+  const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: FUSO });
+  const relogio = (t, segundos) => new Date(t).toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit", ...(segundos && { second: "2-digit" }) });
+  $("lista").replaceChildren(...d.pessoas.map((p) => {
+    const dia = new Date(p.ultimo).toLocaleDateString("pt-BR", { timeZone: FUSO }), fez = new Set(p.passos.map((x) => x.o_que));
+    const longe = ["baixou", "pronto", "editar", "video", "abriu"].find((x) => fez.has(x));
+    return por("details", [
+      por("summary", [por("span", `${dia === hoje ? "" : `${dia.slice(0, 5)} `}${relogio(p.ultimo)}`), por("span", por("strong", p.lugar ?? "não identificado")), por("span", `${p.aparelho ?? "?"}: ${p.navegador ?? "?"}. ${ORIGENS[p.origem] ?? `Veio de: ${p.origem ?? "?"}`}`), por("span", longe === "abriu" ? "Só olhou" : PASSOS[longe] ?? "Clicou")]),
+      por("ol", p.passos.map((x) => por("li", [por("time", relogio(x.quando, true)), x.o_que === "clique" ? bonito(x.detalhe ?? "?") : PASSOS[x.o_que] + (x.o_que === "erro" && x.detalhe ? `: ${x.detalhe}` : "")]))),
+    ]);
+  }));
+  if (!d.pessoas.length) $("lista").append(por("p", "Ninguém ainda."));
+}
+
+async function carregar() {
+  const senha = localStorage.getItem("robo-senha");
+  if (!senha) return pedirSenha();
+  for (const b of $("periodo").children) b.setAttribute("aria-pressed", Number(b.dataset.dias) === dias);
+  const r = await fetch(`/api/visita?dias=${dias}`, { headers: { authorization: `Bearer ${senha}` } }).catch(() => null);
+  if (r?.status === 401) return localStorage.removeItem("robo-senha"), pedirSenha("Senha errada. Confira e tente de novo.");
+  const d = await r?.json().catch(() => null);
+  if (!r?.ok || !d) return void ($("recado").textContent = d?.erro ?? "Não consegui buscar os números. Confira a internet e recarregue a página.");
+  localStorage.setItem("robo-dono", "1"); // este navegador é da casa: as visitas dele não contam
+  $("recado").textContent = "";
+  $("entrar").hidden = true;
+  $("periodo").hidden = $("contas").hidden = false;
+  desenhar(d);
+}
+
+function pedirSenha(recado = "") {
+  $("recado").textContent = recado;
+  $("contas").hidden = $("periodo").hidden = true;
+  $("entrar").hidden = false;
+  $("senha").focus();
+}
+
+$("entrar").onsubmit = (e) => (e.preventDefault(), localStorage.setItem("robo-senha", $("senha").value.trim()), carregar());
+$("periodo").onclick = (e) => e.target.dataset.dias && ((dias = Number(e.target.dataset.dias)), carregar());
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && !$("contas").hidden && carregar()); // voltou para a aba: números de agora
+carregar();
+</script>
+</body>
+</html>

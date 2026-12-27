@@ -18,6 +18,8 @@ Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar
 
 O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
 
+O site conta as visitas, a cidade aproximada, os botões clicados e os erros ([`site/visita.js`](site/visita.js)). Não usa cookie nem guarda o IP, e o vídeo, a fala e o texto não entram na conta. Na sua cópia, o contador fica desligado: para usar, crie um Postgres com o [`site/banco.sql`](site/banco.sql) e as variáveis `DATABASE_URL` e `NUMEROS_SENHA`.
+
 ## O que ele já sabe fazer
 
 | Dia | O robô aprendeu |
