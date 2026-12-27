@@ -42,6 +42,7 @@
       <label><input type="checkbox" name="repetidas" checked><span>Errou e repetiu? Fica a última</span></label>
       <label><input type="checkbox" name="zoom" checked><span>Zoom a cada corte</span></label>
       <label><input type="checkbox" name="som" checked><span>Som de estúdio</span></label>
+      <label><input type="checkbox" name="gancho"><span>Gancho: abre com a melhor frase <small>Novo. Na 1ª vez, baixa mais 470 MB</small></span></label>
       <details>
         <summary>Ajustes</summary>
         <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
@@ -61,8 +62,14 @@
 </main>
 
 <section id="tempo" hidden>
-  <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai"></canvas>
+  <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai, em amarelo o gancho"></canvas>
   <p id="resumo"></p>
+</section>
+
+<section id="ganchos" hidden>
+  <h2>O gancho</h2>
+  <p id="sobre"></p>
+  <div id="frases"></div>
 </section>
 
 <section id="texto" hidden>

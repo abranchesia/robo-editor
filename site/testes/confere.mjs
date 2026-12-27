@@ -1,6 +1,6 @@
 // Confere o cérebro do site com o do Terminal: os mesmos exemplos do teste do robo.py. Rode: node site/testes/confere.mjs
 import assert from "node:assert/strict";
-import { buracos, janelas, repetidas, silencios, tirar, trechosDeFala, vicios, zooms } from "../robo.js";
+import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, trechosDeFala, vicios, zooms } from "../robo.js";
 import { lufs, somDeEstudio } from "../som.js";
 
 const frase = (s) => s.split(" ").map((w, i) => [i * 0.5, i * 0.5 + 0.4, w]);
@@ -29,4 +29,12 @@ assert.equal(silencios(som.audio, 48000).length, 3);
 assert.ok(Math.abs(lufs(Float32Array.from({ length: 48000 * 5 }, (_, i) => Math.sin((2 * Math.PI * 997 * i) / 48000))) + 3.01) < 0.05); // sinal de referência da norma
 assert.equal(somDeEstudio(new Float32Array(48000 * 3)).limpou, false); // vídeo mudo não quebra
 assert.deepEqual(buracos(new Float32Array(16000 * 3), [], trechosDeFala([], 3)), []);
+
+// o gancho: as frases que podem abrir o vídeo (sem cumprimento, apresentação, pedido, frase curta ou que depende da anterior)
+const fala = frase("Oi, gente, tudo bem? Dia oito do robô editor. Oito em cada dez [pessoas] pessoas erram isso. Segue o abranches .ia. E ele faz tudo sozinho. Eu perdi tudo num dia só.");
+assert.deepEqual(oracoes(fala).map((f) => f.texto)[3], "Segue o abranches.ia.");
+assert.deepEqual(podemAbrir(oracoes(fala)), [{ de: 9, ate: 16, texto: "Oito em cada dez pessoas erram isso." }, { de: 26, ate: 31, texto: "Eu perdi tudo num dia só." }]);
+assert.deepEqual(recortar([[0, 2], [3, 5], [6, 8]], 1, 7), [[1, 2], [3, 5], [6, 7]]);
+const duas = [[1, 1.4, "Primeira."], [2.2, 2.6, "Esta"], [2.7, 3, "frase."], [4.1, 4.5, "Outra."]];
+assert.deepEqual(pedacosDaFrase({ de: 1, ate: 2 }, duas, [[0.8, 1.6], [2, 3.2], [3.9, 4.7]], new Float32Array(16000 * 5)), [[2, 3.2]]); // com pausa dos dois lados: o trecho inteiro
 console.log("cérebro do site: ok");

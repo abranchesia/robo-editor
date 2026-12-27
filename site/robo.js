@@ -215,3 +215,42 @@ export function janelas(fala, maximo = 28) {
   }
   return saida;
 }
+
+/** As frases do que ficou no vídeo: { de, ate } são a 1ª e a última palavra. Acaba no ponto, na interrogação ou na exclamação. */
+export function oracoes(palavras) {
+  const saida = [];
+  let atual = null;
+  palavras.forEach(([, , p], i) => {
+    if (cortada(p)) return;
+    const cola = p.startsWith(".") && p.length > 1; // "abranches" e ".ia": uma palavra só
+    if (cola && !atual && saida.length) atual = saida.pop();
+    if (atual) Object.assign(atual, { ate: i, texto: atual.texto + (cola ? "" : " ") + p });
+    else atual = { de: i, ate: i, texto: p };
+    if (/[.?!]["”]?$/.test(p) && !p.endsWith("...")) atual = (saida.push(atual), null);
+  });
+  if (atual) saida.push(atual);
+  return saida;
+}
+
+// Não serve de gancho: cumprimento, apresentação, pedido de seguir… e a frase que só faz sentido depois da anterior.
+const FORA = /^(oi|olá|fala|e aí|bom dia|boa tarde|boa noite|gente|pessoal|sejam|bem-vind\p{L}+|meu nome|aqui é|eu sou|hoje eu (vim|quero|vou)|o tema|dia \S+ do)(?!\p{L})|(?<!\p{L})(segue|link|bio|like|curt[ae]|compartilha|inscreve|comenta aqui|manda pra)(?!\p{L})|(?<!\p{L})dia \d+(?!\d)/iu;
+const PRESA = /^(aí|e|mas|então|isso|assim|bom|depois|agora|que|ele|ela|o que|como)(?!\p{L})|(?<!\p{L})(isso|isto|ess[ae]|est[ae]) aqui[.?!]*$/iu;
+
+/** As frases que podem abrir o vídeo: de 4 a 22 palavras e que se entendem sozinhas. */
+export const podemAbrir = (frases) => frases.filter(({ texto }) => {
+  const n = texto.split(" ").length;
+  return n >= 4 && n <= 22 && !FORA.test(texto) && !PRESA.test(texto);
+});
+
+/** Os pedaços de fala entre dois tempos. */
+export const recortar = (fala, a, b) => fala.map(([x, y]) => [Math.max(x, a), Math.min(y, b)]).filter(([x, y]) => y - x >= 0.05);
+
+/** Os pedaços do vídeo que têm a frase. Com outra palavra colada nela, corta entre as duas; com pausa, vai até a pausa. */
+export function pedacosDaFrase({ de, ate }, palavras, fala, audio) {
+  const trecho = (i) => trechoDaPalavra(palavras[i][0], palavras[i][1], fala);
+  const vizinha = (i, passo) => { for (let k = i + passo; palavras[k]; k += passo) if (!cortada(palavras[k][2])) return trecho(k); };
+  const a = trecho(de), b = trecho(ate);
+  if (a < 0 || b < 0) return [];
+  return recortar(fala, vizinha(de, -1) === a ? ondeCortar(audio, palavras[de][0], palavras[de][1])[0] : fala[a][0],
+    vizinha(ate, 1) === b ? ondeCortar(audio, palavras[ate][0], palavras[ate][1])[1] : fala[b][1]);
+}

@@ -1,4 +1,4 @@
-// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js) e a montagem (video.js).
+// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js) e a montagem (video.js).
 import * as robo from "./robo.js";
 import { nivel, somDeEstudio } from "./som.js";
 import { abrir, montar, mudarTaxa, tirarSom } from "./video.js";
@@ -7,9 +7,10 @@ const $ = (id) => document.getElementById(id);
 const opcoes = $("opcoes").elements;
 const minuto = (t) => `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, "0")}`;
 const contar = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
+const soma = (trechos) => trechos.reduce((t, [a, b]) => t + b - a, 0);
 const pintar = () => new Promise((r) => setTimeout(r, 30)); // deixa a tela mostrar a fase antes de uma conta pesada
 
-let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, marcadas }
+let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho }
 let ouvido = null, ocupado = false, aberta = -1, endereco = null;
 
 function fase(texto, feito) {
@@ -30,6 +31,7 @@ function trabalhando(sim) {
   ocupado = sim;
   $("editar").disabled = sim || !atual;
   $("trocar").hidden = sim || !atual;
+  $("frases").inert = sim;
   for (const el of opcoes) el.disabled = sim;
 }
 
@@ -38,7 +40,7 @@ async function receber(arquivo) {
   atual = null;
   trabalhando(true);
   mostrar("tela");
-  for (const id of ["baixar", "tempo", "texto", "correcao"]) $(id).hidden = true;
+  for (const id of ["baixar", "tempo", "ganchos", "texto", "correcao"]) $(id).hidden = true;
   try {
     fase("Abrindo o vídeo…", -1);
     const midia = await abrir(arquivo);
@@ -82,6 +84,67 @@ function escutar(audio, fala) {
   });
 }
 
+/** A IA do gancho, no worker: [índice da frase, nota], da melhor para a pior. Fecha no fim, para devolver a memória da placa de vídeo. */
+function darNotas(frases) {
+  const ia = new Worker("gancho.js", { type: "module" });
+  return new Promise((ok, falha) => {
+    ia.onerror = () => falha(new Error("não consegui baixar"));
+    ia.onmessage = ({ data: m }) => {
+      if (m.tipo === "baixando") fase(`Baixando a IA do gancho, só na primeira vez: ${Math.round(m.feito)} de ${m.total} MB`, m.feito / m.total);
+      if (m.tipo === "lendo") fase("A IA está lendo as suas frases…", m.feito / m.total);
+      if (m.tipo === "pronto") ok(m.ordem);
+      if (m.tipo === "erro") falha(new Error(m.mensagem));
+    };
+    fase("Preparando a IA do gancho…", -1);
+    ia.postMessage({ frases });
+  }).finally(() => ia.terminate());
+}
+
+/** A mesma frase, ainda que uma palavra dela tenha sido cortada ou trazida de volta depois. */
+const mesma = (x) => (f) => f.de <= x.ate && x.de <= f.ate;
+
+/** A frase que abre o vídeo: a que a pessoa escolheu ou, se ela não mexeu, a que a IA pôs em 1º. Sem a IA, a pessoa escolhe na lista. */
+async function acharGancho() {
+  const frases = robo.podemAbrir(robo.oracoes(atual.palavras)), g = (atual.gancho ??= { notas: [], escolha: null }); // escolha: null (a IA decide), a frase, ou false (sem gancho)
+  g.aviso = "";
+  if (!g.notas.length && frases.length) {
+    try {
+      const ordem = frases.length > 1 ? await darNotas(frases.map((f) => f.texto)) : [[0, 0]];
+      g.notas = ordem.map(([i, nota]) => ({ ...frases[i], nota }));
+    } catch (e) {
+      console.warn("sem a IA do gancho:", e);
+      g.aviso = e.message;
+    }
+  }
+  const nota = (f) => g.notas.find(mesma(f))?.nota ?? -Infinity;
+  g.frases = [...frases].sort((x, y) => nota(y) - nota(x) || x.de - y.de);
+  return g.escolha === false ? null : (g.escolha && frases.find(mesma(g.escolha))) || g.frases.find((f) => nota(f) > -Infinity) || null;
+}
+
+/** A lista para trocar de gancho: as 3 melhores à vista, as outras guardadas, e a opção de ficar sem. */
+function mostrarGanchos(frase, jaAbre) {
+  const { frases, notas, aviso } = atual.gancho, melhores = notas.length ? frases.slice(0, 3) : [], outras = frases.filter((f) => !melhores.includes(f)).sort((x, y) => x.de - y.de);
+  const botao = (texto, escolha, quando) => {
+    const b = document.createElement("button"), t = document.createElement("time");
+    b.type = "button";
+    t.textContent = quando ?? "";
+    b.append(...(quando ? [t] : []), texto);
+    b.setAttribute("aria-pressed", (escolha || null) === frase);
+    b.onclick = () => ((atual.gancho.escolha = escolha), editar());
+    return b;
+  };
+  const lista = (fs) => fs.map((f) => botao(f.texto, f, minuto(atual.palavras[f.de][0])));
+  const resto = document.createElement("details"), titulo = document.createElement("summary");
+  titulo.textContent = melhores.length ? contar(outras.length, "outra frase", "outras frases") : "Escolher a frase";
+  resto.open = !melhores.length || outras.includes(frase);
+  resto.append(titulo, ...lista(outras));
+  $("sobre").textContent = !frases.length ? "Não achei uma frase que se entenda sozinha para abrir o vídeo."
+    : aviso ? `A IA do gancho não abriu: ${aviso}. Escolha você a frase que abre o vídeo.`
+    : `A IA leu ${contar(frases.length, "frase", "frases")}, e estas são as melhores para abrir. ${!frase ? "Clique numa para ela abrir o vídeo." : `${jaAbre ? "A marcada já é a primeira do vídeo, então ele não mudou." : "A marcada abre o vídeo e continua no lugar dela."} Clique em outra para trocar.`}`;
+  $("frases").replaceChildren(...lista(melhores), ...(outras.length ? [resto] : []), ...(frases.length ? [botao("Sem gancho", false)] : []));
+  $("ganchos").hidden = false;
+}
+
 /** Põe entre colchetes o que os botões mandam cortar. O que a pessoa mudou à mão (3 no fim da palavra) fica como está. */
 function marcar(palavras) {
   const nuas = palavras.map(([a, b, p]) => [a, b, robo.semColchetes(p)]);
@@ -110,23 +173,35 @@ async function editar() {
     let fala = opcoes.silencios.checked ? voz : [[0, total]];
     desenharLinha(fala);
 
-    const precisaOuvir = opcoes.legenda.checked || opcoes.vicios.checked || opcoes.repetidas.checked;
+    const precisaOuvir = opcoes.legenda.checked || opcoes.vicios.checked || opcoes.repetidas.checked || opcoes.gancho.checked;
+    let frase = null, abre = []; // o gancho: a frase e os pedaços dela, que tocam antes de tudo
+    $("ganchos").hidden = true;
     if (precisaOuvir) {
       atual.palavras ??= await escutar(audio16, voz);
       atual.palavras = marcar(atual.palavras);
       const grupos = robo.gruposCortados(atual.palavras), p = atual.palavras;
       fala = robo.tirar(fala, grupos.map((g) => [robo.ondeCortar(audio16, p[g[0]][0], p[g[0]][1])[0], robo.ondeCortar(audio16, p[g.at(-1)][0], p[g.at(-1)][1])[1]]));
       if (!fala.length) throw new Error("Todas as palavras estão cortadas. Traga pelo menos uma de volta.");
-      escrever(p);
+      if (opcoes.gancho.checked) {
+        desenharLinha(fala);
+        frase = await acharGancho();
+        if (frase) abre = robo.pedacosDaFrase(frase, p, fala, audio16);
+        const jaAbre = abre.length > 0 && abre[0][0] <= fala[0][0] + 0.01;
+        if (jaAbre) abre = [];
+        mostrarGanchos(frase, jaAbre);
+      }
+      escrever(p, abre.length ? frase : null);
     }
-    const escalas = opcoes.zoom.checked ? robo.zooms(fala, opcoes.tamanho.value / 100) : fala.map(() => 1);
-    desenharLinha(fala);
+    const trechos = [...abre, ...fala], escalas = opcoes.zoom.checked ? robo.zooms(trechos, opcoes.tamanho.value / 100) : trechos.map(() => 1);
+    desenharLinha(fala, abre);
 
     mostrar("tela");
-    const legenda = opcoes.legenda.checked ? robo.paraOEditado(atual.palavras.filter((w) => !robo.cortada(w[2])), fala) : [];
+    const naTela = (palavras, trechos, desde = 0) => robo.paraOEditado(palavras.filter((w) => !robo.cortada(w[2])), trechos).map(([a, b, p]) => [a + desde, b + desde, p]);
+    const legenda = opcoes.legenda.checked ? naTela(atual.palavras, fala, soma(abre)) : [];
+    const noGancho = legenda.length && abre.length ? naTela(atual.palavras.slice(frase.de, frase.ate + 1), abre) : [];
     fase("Montando o vídeo…", 0);
     const pronto = await montar(midia, {
-      audio, fala, escalas, palavras: legenda, cor: opcoes.cor.value, altura: Number(opcoes.altura.value), foco: Number(opcoes.foco.value),
+      audio, fala: trechos, escalas, palavras: [...noGancho, ...legenda], cor: opcoes.cor.value, altura: Number(opcoes.altura.value), foco: Number(opcoes.foco.value),
       tela: $("tela"), aoAndar: (feito) => fase(`Montando o vídeo… ${Math.round(feito * 100)}%`, feito),
     });
 
@@ -139,7 +214,7 @@ async function editar() {
     $("editar").textContent = "Editar de novo";
     $("editar").classList.add("leve"); // agora o botão principal é o de baixar
     fase("Pronto. Confira o vídeo e baixe.");
-    contas({ total, final: fala.reduce((t, [a, b]) => t + b - a, 0), sil: opcoes.silencios.checked ? sil.length : 0, escalas, som, legenda, precisaOuvir });
+    contas({ total, final: soma(trechos), gancho: abre.length ? atual.palavras[frase.de][0] : null, sil: opcoes.silencios.checked ? sil.length : 0, escalas, som, legenda, precisaOuvir });
   } catch (e) {
     mostrar("video");
     erro(e);
@@ -148,11 +223,12 @@ async function editar() {
 }
 
 /** O resumo do que o robô fez, com os números de verdade. */
-function contas({ total, final, sil, escalas, som, legenda, precisaOuvir }) {
-  const grupos = precisaOuvir ? robo.gruposCortados(atual.palavras) : [], frases = grupos.filter((g) => robo.eFrase(g, atual.palavras));
+function contas({ total, final, gancho, sil, escalas, som, legenda, precisaOuvir }) {
+  const grupos = precisaOuvir ? robo.gruposCortados(atual.palavras) : [], frases = grupos.filter((g) => robo.eFrase(g, atual.palavras) && !g.every((i) => atual.palavras[i][3])); // a que a pessoa cortou conta como dela
   const soltas = grupos.filter((g) => !frases.includes(g)).flat(), mao = soltas.filter((i) => atual.palavras[i][3]).length, vic = soltas.length - mao, zoom = escalas.filter((e, i) => i && e !== escalas[i - 1]).length;
   $("resumo").textContent = [
     `De ${minuto(total)} para ${minuto(final)}`,
+    gancho !== null && `gancho tirado de ${minuto(gancho)}`,
     sil && contar(sil, "pausa cortada", "pausas cortadas"),
     legenda.length && contar(legenda.length, "palavra na legenda", "palavras na legenda"),
     vic && contar(vic, "vício tirado", "vícios tirados"),
@@ -164,31 +240,32 @@ function contas({ total, final, sil, escalas, som, legenda, precisaOuvir }) {
   ].filter(Boolean).join(", ") + ".";
 }
 
-/** A linha do tempo do vídeo bruto: a altura é o volume; ciano fica, laranja sai. */
-function desenharLinha(fala) {
+/** A linha do tempo do vídeo bruto: a altura é o volume; ciano fica, laranja sai, amarelo é o gancho. */
+function desenharLinha(fala, abre = []) {
   $("tempo").hidden = false;
-  desenharLinha.fala = fala;
+  Object.assign(desenharLinha, { fala, abre });
   const c = $("linha"), dpr = devicePixelRatio, larg = (c.width = c.clientWidth * dpr), alt = (c.height = c.clientHeight * dpr), ctx = c.getContext("2d");
   const { bruto } = atual ?? { bruto: null };
   if (!bruto) return;
   const n = Math.floor(larg / (5 * dpr)), passo = Math.max(1, Math.floor(bruto.length / n)), volumes = nivel(bruto, passo), cor = getComputedStyle(document.documentElement);
   for (let i = 0; i < n; i++) {
-    const t = ((i + 0.5) * passo) / 48000, fica = fala.some(([a, b]) => a <= t && t < b), h = Math.max(0.05, Math.min(1, ((volumes[i] ?? -60) + 55) / 45)) * alt;
-    ctx.fillStyle = cor.getPropertyValue(fica ? "--fica" : "--sai");
+    const t = ((i + 0.5) * passo) / 48000, em = (trechos) => trechos.some(([a, b]) => a <= t && t < b), h = Math.max(0.05, Math.min(1, ((volumes[i] ?? -60) + 55) / 45)) * alt;
+    ctx.fillStyle = cor.getPropertyValue(em(abre) ? "--gancho" : em(fala) ? "--fica" : "--sai");
     ctx.beginPath();
     ctx.roundRect(i * 5 * dpr, (alt - h) / 2, 3 * dpr, h, 1.5 * dpr);
     ctx.fill();
   }
 }
-new ResizeObserver(() => desenharLinha.fala && atual && desenharLinha(desenharLinha.fala)).observe($("tempo"));
+new ResizeObserver(() => desenharLinha.fala && atual && desenharLinha(desenharLinha.fala, desenharLinha.abre)).observe($("tempo"));
 
-function escrever(palavras) {
+function escrever(palavras, gancho) {
   $("texto").hidden = false;
   $("palavras").replaceChildren(...palavras.flatMap(([, , p], i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = robo.semColchetes(p);
     b.classList.toggle("sai", robo.cortada(p));
+    b.classList.toggle("gancho", !!gancho && i >= gancho.de && i <= gancho.ate);
     b.onclick = () => abrirPalavra(i);
     return [" ", b];
   }));

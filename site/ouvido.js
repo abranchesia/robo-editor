@@ -1,6 +1,7 @@
 // O ouvido do robô: o Whisper rodando no navegador, fora da tela principal (Web Worker).
 // O modelo vem do Hugging Face uma vez e fica guardado no navegador. O som não sai daqui.
 import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+import { avisarDownload } from "./modelo.js";
 import { buracos, janelas, trechoDaPalavra } from "./robo.js";
 
 // Um começo de fala do jeito que se fala: com ele, o Whisper escreve os "né", "tipo" e "é…".
@@ -11,19 +12,8 @@ const SEM_PLACA = { id: "onnx-community/whisper-small_timestamped", mb: 249, dev
 let whisper;
 
 async function carregar() {
-  const guardado = await caches.has("transformers-cache"); // já baixou antes: agora só lê do disco
   const placa = await navigator.gpu?.requestAdapter().catch(() => null);
-  const tentar = ({ id, mb, ...opcoes }) => {
-    const baixado = {}; // por arquivo: o total que a biblioteca anuncia soma arquivos que ela nem baixa
-    return pipeline("automatic-speech-recognition", id, {
-      ...opcoes,
-      progress_callback: (p) => {
-        if (p.status !== "progress") return;
-        baixado[p.file] = p.loaded / 1e6;
-        !guardado && postMessage({ tipo: "baixando", feito: Math.min(mb, Object.values(baixado).reduce((s, n) => s + n, 0)), total: mb });
-      },
-    });
-  };
+  const tentar = async ({ id, mb, ...opcoes }) => pipeline("automatic-speech-recognition", id, { ...opcoes, progress_callback: await avisarDownload(id, mb) });
   if (!placa?.features.has("shader-f16")) return tentar(SEM_PLACA);
   return tentar(COM_PLACA).catch((e) => (console.warn("sem a placa de vídeo:", e), tentar(SEM_PLACA)));
 }

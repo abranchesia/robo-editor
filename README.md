@@ -13,6 +13,7 @@ Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar
 - **O seu vídeo não vai para a internet.** Quem edita é o seu próprio computador, dentro do navegador.
 - **Na primeira vez demora mais:** ele baixa o Whisper, que escuta a sua voz (uns 560 MB, ou 250 MB num computador sem placa de vídeo compatível). Depois fica guardado.
 - **Errou uma palavra ou um corte?** Clique na palavra para corrigir, cortar do vídeo ou trazer de volta. Depois clique em Editar de novo.
+- **Quer um gancho?** Ligue a opção "Gancho": uma IA lê o que você falou e abre o vídeo com a frase mais forte. Não gostou? Ela mostra as 3 melhores, e você troca com um clique.
 - **No celular ele não edita:** a página só manda o link para você abrir no computador.
 
 O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
@@ -28,12 +29,23 @@ O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m h
 | 5 | Dar um zoom a cada corte, para esconder o pulo |
 | 6 | Som de estúdio: tira o chiado e acerta o volume |
 | 7 | Virar um [site](https://robo-editor.abranches-ia.com.br): arrasta o vídeo e clica em Editar |
+| 8 | Gancho: uma IA lê a sua fala e põe a frase mais forte no começo (só no site) |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
+## Como a IA escolhe o gancho
+
+1. O robô separa a sua fala em frases e tira as que não servem para abrir: cumprimento, "me segue", frase curta demais e a que só se entende depois da anterior.
+2. Um modelo de linguagem pequeno, o [Qwen3.5 de 0,8 bilhão de parâmetros](https://huggingface.co/onnx-community/Qwen3.5-0.8B-Text-ONNX), compara as frases 12 vezes, cada vez numa ordem. A nota desconta a mania que ele tem de preferir certas posições da lista.
+3. A frase com a maior nota abre o vídeo e continua também no lugar dela.
+
+Tudo roda na placa de vídeo do seu computador: o texto não vai para a internet. O modelo tem uns 470 MB e baixa só na primeira vez. Num computador sem placa compatível, a IA não abre, e você escolhe a frase numa lista.
+
+Ele é pequeno e erra. No nosso teste, com 13 falas, uma frase boa ficou em 1º lugar em umas 8 e entre as 3 primeiras em umas 11. Por isso o site mostra as 3.
+
 ## Como usar no Terminal
 
-Para quem programa. Funciona no Mac, no Windows e no Linux. Precisa do Python 3.9 ou mais novo, do ffmpeg e do git.
+Para quem programa. Do dia 8 em diante, o recurso novo entra só no site: aqui, o robô faz o que aprendeu até o dia 6. Funciona no Mac, no Windows e no Linux. Precisa do Python 3.9 ou mais novo, do ffmpeg e do git.
 
 | Sistema | Instale |
 |---|---|
@@ -114,4 +126,4 @@ Exemplo: `python3 robo.py video.mov --pausa 0.8 --altura 65`
 
 ## Licença
 
-MIT: use, mude e compartilhe à vontade. A fonte da legenda é a [Poppins](https://github.com/itfoundry/Poppins), com a licença OFL que está em `fontes/`. O site usa também a [Space Grotesk](https://github.com/floriankarsten/space-grotesk) (OFL) e o [Mediabunny](https://mediabunny.dev) (MPL-2.0), com as licenças em `site/`.
+MIT: use, mude e compartilhe à vontade. A fonte da legenda é a [Poppins](https://github.com/itfoundry/Poppins), com a licença OFL que está em `fontes/`. O site usa também a [Space Grotesk](https://github.com/floriankarsten/space-grotesk) (OFL) e o [Mediabunny](https://mediabunny.dev) (MPL-2.0), com as licenças em `site/`. Os modelos de IA baixam do Hugging Face: o Whisper (MIT) e o Qwen3.5 (Apache-2.0).
