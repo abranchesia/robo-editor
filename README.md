@@ -14,6 +14,8 @@ Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar
 - **Na primeira vez demora mais:** ele baixa o Whisper, que escuta a sua voz (uns 560 MB, ou 250 MB num computador sem placa de vídeo compatível). Depois fica guardado.
 - **Errou uma palavra ou um corte?** Clique na palavra para corrigir, cortar do vídeo ou trazer de volta. Depois clique em Editar de novo.
 - **Quer um gancho?** Ligue a opção "Gancho": uma IA lê o que você falou e abre o vídeo com a frase mais forte. Não gostou? Ela mostra as 3 melhores, e você troca com um clique.
+- **Quer música?** Ligue a opção "Música" e escolha: calma, animada, séria ou a sua. Ela abaixa antes da primeira palavra e sobe quando você para.
+- **Quer deixar uma pausa?** O robô corta todas, e os tempos cortados aparecem no meio do texto. Clique num deles, e a pausa fica: é nela que a música sobe.
 - **No celular ele não edita:** a página só manda o link para você abrir no computador.
 
 O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
@@ -32,6 +34,7 @@ O site conta as visitas, a cidade aproximada, os botões clicados e os erros ([`
 | 6 | Som de estúdio: tira o chiado e acerta o volume |
 | 7 | Virar um [site](https://robo-editor.abranches-ia.com.br): arrasta o vídeo e clica em Editar |
 | 8 | Gancho: uma IA lê a sua fala e põe a frase mais forte no começo (só no site) |
+| 9 | Música: abaixa sozinha quando você fala e sobe na pausa (só no site) |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -44,6 +47,16 @@ Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da s
 Tudo roda na placa de vídeo do seu computador: o texto não vai para a internet. O modelo tem uns 470 MB e baixa só na primeira vez. Num computador sem placa compatível, a IA não abre, e você escolhe a frase numa lista.
 
 Ele é pequeno e erra. No nosso teste, com 13 falas, uma frase boa ficou em 1º lugar em umas 8 e entre as 3 primeiras em umas 11. Por isso o site mostra as 3.
+
+## Como ele abaixa a música
+
+1. O robô procura a fala no vídeo já cortado. Pausa é todo trecho de 0,6 s ou mais em que a voz fica abaixo de −32 dB.
+2. Na pausa, a música toca 8 dB abaixo da sua voz. Na fala, cai mais 10 dB.
+3. Ela começa a descer 0,25 s antes da primeira palavra e leva 0,6 s para subir. Nos últimos 1,5 s, some aos poucos.
+
+O volume é calculado sobre a sua voz: a música alta e a baixa chegam ao mesmo lugar. Em "Ajustes", dá para subir ou descer até 10 dB.
+
+As três músicas são deste projeto e nascem de um código, [`site/musica.js`](site/musica.js): não tem gravação de ninguém. Use à vontade, também em vídeo comercial. Se usar a sua, escolha uma que você pode publicar.
 
 ## Como usar no Terminal
 

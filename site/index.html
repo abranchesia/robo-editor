@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robô editor</title>
-<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom e limpa o som. De graça, e o vídeo não sai do seu computador.">
+<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som e põe a música. De graça, e o vídeo não sai do seu computador.">
 <meta property="og:title" content="Robô editor">
 <meta property="og:description" content="Arraste o vídeo, e o robô edita. De graça, e o vídeo não sai do seu computador.">
 <meta name="theme-color" content="#070B14">
@@ -43,13 +43,24 @@
       <label><input type="checkbox" name="repetidas" checked><span>Errou e repetiu? Fica a última</span></label>
       <label><input type="checkbox" name="zoom" checked><span>Zoom a cada corte</span></label>
       <label><input type="checkbox" name="som" checked><span>Som de estúdio</span></label>
-      <label><input type="checkbox" name="gancho"><span>Gancho: abre com a melhor frase <small>Novo. Na 1ª vez, baixa mais 470 MB</small></span></label>
+      <label><input type="checkbox" name="gancho"><span>Gancho: abre com a melhor frase <small>Na 1ª vez, baixa mais 470 MB</small></span></label>
+      <label><input type="checkbox" name="musica"><span>Música: abaixa quando você fala <small>Novo. Escolha uma das três ou use a sua</small></span></label>
+      <fieldset id="musicas" aria-label="Qual música">
+        <label><input type="radio" name="faixa" value="calma" checked>Calma</label>
+        <label><input type="radio" name="faixa" value="animada">Animada</label>
+        <label><input type="radio" name="faixa" value="seria">Séria</label>
+        <label><input type="radio" name="faixa" value="minha"><span id="nome">A minha</span></label>
+        <input id="minha" type="file" accept="audio/*,.mp3,.m4a,.wav" hidden>
+        <button type="button" id="ouvir" class="leve">Ouvir</button>
+        <p>As três são do robô, livres para usar. A sua precisa ser uma que você pode publicar.</p>
+      </fieldset>
       <details>
         <summary>Ajustes</summary>
         <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
         <label>Altura da legenda <input type="range" name="altura" min="15" max="90" value="72"></label>
         <label>Tamanho do zoom <input type="range" name="tamanho" min="105" max="150" value="115"></label>
         <label>Altura dos olhos <input type="range" name="foco" min="10" max="80" value="42"></label>
+        <label>Volume da música <input type="range" name="volume" min="-10" max="10" value="0"></label>
         <label>Pausa mínima, em segundos <input type="number" name="pausa" min="0.2" max="3" step="0.1" value="0.5"></label>
       </details>
     </form>
@@ -63,7 +74,7 @@
 </main>
 
 <section id="tempo" hidden>
-  <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai, em amarelo o gancho"></canvas>
+  <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai, em amarelo o gancho, em verde o volume da música"></canvas>
   <p id="resumo"></p>
 </section>
 
@@ -75,7 +86,7 @@
 
 <section id="texto" hidden>
   <h2>O que ele ouviu</h2>
-  <p>Clique numa palavra para corrigir, cortar do vídeo ou trazer de volta. Depois, edite de novo: ele não precisa escutar outra vez.</p>
+  <p>Clique numa palavra para corrigir, cortar do vídeo ou trazer de volta. Os tempos são as pausas que ele cortou: clique numa, e ela fica. Depois, edite de novo: ele não precisa escutar outra vez.</p>
   <div id="palavras"></div>
   <form id="correcao" hidden>
     <input id="palavra" aria-label="Palavra" autocomplete="off">

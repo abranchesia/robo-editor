@@ -3,7 +3,7 @@
 @font-face { font-family: Poppins; font-weight: 800; src: url(fontes/Poppins-ExtraBold.ttf); }
 
 /* ciano é o que fica no vídeo, laranja é o que sai: as mesmas cores da barra do robô no Terminal */
-:root { color-scheme: dark; --noite: #070b14; --fundo: #101827; --linha: #2b374c; --claro: #f3f1ea; --cinza: #a3adbf; --fica: #3fe0ff; --sai: #ff7a1a; --gancho: #ffd60a; }
+:root { color-scheme: dark; --noite: #070b14; --fundo: #101827; --linha: #2b374c; --claro: #f3f1ea; --cinza: #a3adbf; --fica: #3fe0ff; --sai: #ff7a1a; --gancho: #ffd60a; --musica: #6fe08a; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 body { margin: 0 auto; max-width: 1120px; padding: 0 max(20px, env(safe-area-inset-left)); background: var(--noite); color: var(--claro); font: 500 17px/1.5 "Space Grotesk", system-ui, sans-serif; }
@@ -30,12 +30,22 @@ main { display: grid; grid-template-columns: minmax(0, 330px) minmax(0, 1fr); ga
 
 #opcoes { margin: 28px 0; }
 #opcoes > label { display: flex; align-items: center; gap: 14px; min-height: 44px; font-size: 19px; cursor: pointer; }
+#opcoes > label:has(small) { margin-top: 10px; }
 #opcoes small { display: block; color: var(--cinza); font-size: 15px; line-height: 1.3; }
 #opcoes > label:has(input:not(:checked)) { color: var(--cinza); }
 input[type="checkbox"] { appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border-radius: 13px; background: var(--linha); cursor: pointer; transition: background 0.15s; }
 input[type="checkbox"]::before { content: ""; display: block; width: 20px; height: 20px; margin: 3px; border-radius: 50%; background: var(--claro); transition: transform 0.15s; }
 input[type="checkbox"]:checked { background: var(--fica); }
 input[type="checkbox"]:checked::before { transform: translateX(20px); background: var(--noite); }
+#musicas { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0 60px; padding: 0; border: 0; }
+#opcoes:has([name="musica"]:not(:checked)) #musicas { display: none; }
+#musicas label { display: flex; align-items: center; max-width: 100%; min-height: 44px; padding: 0 18px; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--linha); cursor: pointer; }
+#musicas label:has(:checked) { box-shadow: inset 0 0 0 2px var(--musica); }
+#musicas label:has(:focus-visible) { outline: 3px solid var(--fica); outline-offset: 3px; }
+#musicas input { position: absolute; opacity: 0; pointer-events: none; }
+#musicas span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+#musicas button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 17px; }
+#musicas p { width: 100%; font-size: 15px; line-height: 1.35; }
 details { margin-top: 12px; }
 summary { min-height: 44px; line-height: 44px; width: max-content; color: var(--cinza); cursor: pointer; }
 details label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; max-width: 420px; font-size: 16px; }
@@ -66,6 +76,8 @@ progress::-moz-progress-bar { background: var(--fica); }
 #palavras button:hover, #palavras button.aberta { background: var(--linha); }
 #palavras button.gancho { color: var(--gancho); }
 #palavras button.sai { color: var(--sai); text-decoration: line-through; text-decoration-thickness: 2px; }
+#palavras button.pausa { padding: 1px 9px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--linha); color: var(--sai); font-size: 15px; font-variant-numeric: tabular-nums; }
+#palavras button.pausa.fica { box-shadow: inset 0 0 0 2px var(--musica); color: var(--musica); }
 #correcao { position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; gap: 10px; width: max-content; max-width: 100%; margin-top: 16px; padding: 12px; border-radius: 16px; background: var(--fundo); box-shadow: 0 0 0 1px var(--linha), 0 16px 40px #0009; }
 #palavra { width: 200px; }
 

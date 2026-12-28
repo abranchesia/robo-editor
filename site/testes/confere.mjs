@@ -1,6 +1,7 @@
 // Confere o cérebro do site com o do Terminal: os mesmos exemplos do teste do robo.py. Rode: node site/testes/confere.mjs
 import assert from "node:assert/strict";
 import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, trechosDeFala, vicios, zooms } from "../robo.js";
+import { ABAIXA, compor, misturar, volumeDaMusica } from "../musica.js";
 import { lufs, somDeEstudio } from "../som.js";
 
 const frase = (s) => s.split(" ").map((w, i) => [i * 0.5, i * 0.5 + 0.4, w]);
@@ -37,4 +38,22 @@ assert.deepEqual(podemAbrir(oracoes(fala)), [{ de: 9, ate: 16, texto: "Oito em c
 assert.deepEqual(recortar([[0, 2], [3, 5], [6, 8]], 1, 7), [[1, 2], [3, 5], [6, 7]]);
 const duas = [[1, 1.4, "Primeira."], [2.2, 2.6, "Esta"], [2.7, 3, "frase."], [4.1, 4.5, "Outra."]];
 assert.deepEqual(pedacosDaFrase({ de: 1, ate: 2 }, duas, [[0.8, 1.6], [2, 3.2], [3.9, 4.7]], new Float32Array(16000 * 5)), [[2, 3.2]]); // com pausa dos dois lados: o trecho inteiro
+
+// a música: 3 s de fala, 3 s de pausa, 3 s de fala. Já está baixa na 1ª sílaba, sobe na pausa, e a voz continua no volume dela
+const voz = Float32Array.from({ length: 48000 * 9 }, (_, i) => (i < 144000 || i >= 288000 ? 0.4 * Math.sin((2 * Math.PI * 300 * i) / 48000) : 0));
+const vol = volumeDaMusica(voz), baixa = 10 ** (-ABAIXA / 20), perto = (a, b) => Math.abs(a - b) < 0.02;
+assert.ok(perto(vol[100], baixa) && perto(vol[299], baixa) && perto(vol[450], 1) && perto(vol[600], baixa) && perto(vol[700], baixa), "o volume não acompanhou a fala");
+assert.ok(vol.at(-1) === 0 && vol.every((v) => v >= 0 && v <= 1.0001));
+assert.ok([...volumeDaMusica(voz.slice(0, 48000 * 3))].slice(0, 140).every((v) => perto(v, baixa))); // sem pausa, ela não sobe
+assert.ok(perto(volumeDaMusica(new Float32Array(48000 * 3))[0], 1)); // ninguém fala: cheia do começo ao fim
+for (const nome of ["calma", "animada", "seria"]) {
+  const musica = compor(nome), { canais } = misturar(voz, musica);
+  assert.ok(musica[0].length > 48000 * 15 && musica.every((c) => c.every((v) => Math.abs(v) <= 0.95)), `${nome}: passou do teto`);
+  assert.ok(Math.abs(musica[0][0] - musica[0].at(-1)) < 0.05, `${nome}: estala quando recomeça`);
+  assert.ok(canais.every((c) => c.length === voz.length && c.every((v) => Math.abs(v) <= 0.8901)), `${nome}: a mistura estourou`);
+  const doisCanais = 10 * Math.log10(canais.reduce((s, c) => s + 10 ** (lufs(c.slice(0, 48000 * 3)) / 10), 0));
+  assert.ok(Math.abs(doisCanais - lufs(voz)) < 0.5, `${nome}: a música mudou o volume da voz (${doisCanais})`);
+  const pausa = lufs(canais[0].slice(48000 * 4, 48000 * 5.5)), fala = lufs(canais[0].slice(0, 48000 * 3));
+  assert.ok(fala - pausa > 4 && fala - pausa < 14, `${nome}: na pausa a música ficou ${fala - pausa} dB abaixo da voz`);
+}
 console.log("cérebro do site: ok");

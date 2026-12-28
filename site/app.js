@@ -1,7 +1,8 @@
-// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js) e a montagem (video.js).
+// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js) e a montagem (video.js).
 import * as robo from "./robo.js";
+import { ABAIXA, compor, misturar } from "./musica.js";
 import { nivel, somDeEstudio } from "./som.js";
-import { abrir, montar, mudarTaxa, tirarSom } from "./video.js";
+import { abrir, cortarSom, montar, mudarTaxa, tirarSom } from "./video.js";
 
 const $ = (id) => document.getElementById(id);
 const opcoes = $("opcoes").elements;
@@ -11,8 +12,9 @@ const soma = (trechos) => trechos.reduce((t, [a, b]) => t + b - a, 0);
 const pintar = () => new Promise((r) => setTimeout(r, 30)); // deixa a tela mostrar a fase antes de uma conta pesada
 const avisar = (o_que, detalhe) => dispatchEvent(new CustomEvent("robo", { detail: { o_que, detalhe } })); // quem conta é o visita.js; sem ele, nada muda
 
-let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho }
-let ouvido = null, ocupado = false, aberta = -1, endereco = null;
+let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho, pausas, ficam }
+let ouvido = null, ocupado = false, aberta = -1, endereco = null, tocando = null;
+const musicas = {}; // as que já foram feitas ou abertas: os dois canais, a 48 kHz
 
 function fase(texto, feito) {
   $("andamento").classList.remove("erro");
@@ -48,7 +50,7 @@ async function receber(arquivo) {
     const midia = await abrir(arquivo);
     $("palco").style.aspectRatio = `${midia.larg} / ${midia.alt}`;
     const bruto = await tirarSom(midia);
-    atual = { nome: arquivo.name.replace(/\.[^.]+$/, ""), midia, bruto, audio16: await mudarTaxa(bruto, 48000, 16000), palavras: null };
+    atual = { nome: arquivo.name.replace(/\.[^.]+$/, ""), midia, bruto, audio16: await mudarTaxa(bruto, 48000, 16000), palavras: null, pausas: [], ficam: [] };
     endereco && URL.revokeObjectURL(endereco);
     $("video").src = endereco = URL.createObjectURL(arquivo);
     mostrar("video");
@@ -148,6 +150,22 @@ function mostrarGanchos(frase, jaAbre) {
   $("ganchos").hidden = false;
 }
 
+/** A música escolhida: uma das três, feita na hora, ou a da pessoa. */
+function pegarMusica() {
+  const qual = opcoes.faixa.value;
+  if (qual === "minha" && !musicas.minha) throw new Error("Escolha o arquivo da sua música, ou fique com uma das três.");
+  return (musicas[qual] ??= compor(qual));
+}
+
+function pararMusica() {
+  tocando?.close();
+  tocando = null;
+  $("ouvir").textContent = "Ouvir";
+}
+
+/** As pausas que a pessoa mandou deixar no vídeo. */
+const ficou = ([a, b]) => atual.ficam.some(([x, y]) => x < b && a < y);
+
 /** Põe entre colchetes o que os botões mandam cortar. O que a pessoa mudou à mão (3 no fim da palavra) fica como está. */
 function marcar(palavras) {
   const nuas = palavras.map(([a, b, p]) => [a, b, robo.semColchetes(p)]);
@@ -162,9 +180,15 @@ async function editar() {
   trabalhando(true);
   $("baixar").hidden = true;
   $("correcao").hidden = true;
+  pararMusica();
   const { midia, bruto, audio16 } = atual, total = bruto.length / 48000;
   try {
-    let audio = bruto, som = null;
+    let audio = bruto, som = null, musica = null;
+    if (opcoes.musica.checked) {
+      fase("Preparando a música…", -1);
+      await pintar();
+      musica = pegarMusica();
+    }
     if (opcoes.som.checked) {
       fase("Limpando o som…", -1);
       await pintar();
@@ -174,7 +198,8 @@ async function editar() {
     }
     const sil = robo.silencios(audio, 48000, -32, Number(opcoes.pausa.value) || 0.5), voz = robo.trechosDeFala(sil, total);
     if (!voz.length) throw new Error("Não ouvi ninguém falando nesse vídeo.");
-    let fala = opcoes.silencios.checked ? voz : [[0, total]];
+    const cortes = opcoes.silencios.checked ? sil.filter((p) => !ficou(p)) : [];
+    let fala = opcoes.silencios.checked ? robo.trechosDeFala(cortes, total) : [[0, total]];
     desenharLinha(fala);
 
     const precisaOuvir = opcoes.legenda.checked || opcoes.vicios.checked || opcoes.repetidas.checked || opcoes.gancho.checked;
@@ -194,10 +219,17 @@ async function editar() {
         if (jaAbre) abre = [];
         mostrarGanchos(frase, jaAbre);
       }
+      atual.pausas = opcoes.silencios.checked ? sil : [];
       escrever(p, abre.length ? frase : null);
     }
     const trechos = [...abre, ...fala], escalas = opcoes.zoom.checked ? robo.zooms(trechos, opcoes.tamanho.value / 100) : trechos.map(() => 1);
-    desenharLinha(fala, abre);
+    let canais = [cortarSom(audio, trechos)], volumes = null;
+    if (musica) {
+      fase("Abaixando a música na sua fala…", -1);
+      await pintar();
+      ({ canais, volumes } = misturar(canais[0], musica, Number(opcoes.volume.value)));
+    }
+    desenharLinha(fala, abre, volumes);
 
     mostrar("tela");
     const naTela = (palavras, trechos, desde = 0) => robo.paraOEditado(palavras.filter((w) => !robo.cortada(w[2])), trechos).map(([a, b, p]) => [a + desde, b + desde, p]);
@@ -205,7 +237,7 @@ async function editar() {
     const noGancho = legenda.length && abre.length ? naTela(atual.palavras.slice(frase.de, frase.ate + 1), abre) : [];
     fase("Montando o vídeo…", 0);
     const pronto = await montar(midia, {
-      audio, fala: trechos, escalas, palavras: [...noGancho, ...legenda], cor: opcoes.cor.value, altura: Number(opcoes.altura.value), foco: Number(opcoes.foco.value),
+      canais, fala: trechos, escalas, palavras: [...noGancho, ...legenda], cor: opcoes.cor.value, altura: Number(opcoes.altura.value), foco: Number(opcoes.foco.value),
       tela: $("tela"), aoAndar: (feito) => fase(`Montando o vídeo… ${Math.round(feito * 100)}%`, feito),
     });
 
@@ -219,7 +251,7 @@ async function editar() {
     $("editar").classList.add("leve"); // agora o botão principal é o de baixar
     fase("Pronto. Confira o vídeo e baixe.");
     avisar("pronto");
-    contas({ total, final: soma(trechos), gancho: abre.length ? atual.palavras[frase.de][0] : null, sil: opcoes.silencios.checked ? sil.length : 0, escalas, som, legenda, precisaOuvir });
+    contas({ total, final: soma(trechos), gancho: abre.length ? atual.palavras[frase.de][0] : null, sil: cortes.length, deixou: sil.filter(ficou).length, escalas, som, musica, legenda, precisaOuvir });
   } catch (e) {
     mostrar("video");
     erro(e);
@@ -228,13 +260,14 @@ async function editar() {
 }
 
 /** O resumo do que o robô fez, com os números de verdade. */
-function contas({ total, final, gancho, sil, escalas, som, legenda, precisaOuvir }) {
+function contas({ total, final, gancho, sil, deixou, escalas, som, musica, legenda, precisaOuvir }) {
   const grupos = precisaOuvir ? robo.gruposCortados(atual.palavras) : [], frases = grupos.filter((g) => robo.eFrase(g, atual.palavras) && !g.every((i) => atual.palavras[i][3])); // a que a pessoa cortou conta como dela
   const soltas = grupos.filter((g) => !frases.includes(g)).flat(), mao = soltas.filter((i) => atual.palavras[i][3]).length, vic = soltas.length - mao, zoom = escalas.filter((e, i) => i && e !== escalas[i - 1]).length;
   $("resumo").textContent = [
     `De ${minuto(total)} para ${minuto(final)}`,
     gancho !== null && `gancho tirado de ${minuto(gancho)}`,
     sil && contar(sil, "pausa cortada", "pausas cortadas"),
+    sil && deixou && contar(deixou, "pausa que você deixou", "pausas que você deixou"),
     legenda.length && contar(legenda.length, "palavra na legenda", "palavras na legenda"),
     vic && contar(vic, "vício tirado", "vícios tirados"),
     mao && contar(mao, "palavra cortada por você", "palavras cortadas por você"),
@@ -242,38 +275,70 @@ function contas({ total, final, gancho, sil, escalas, som, legenda, precisaOuvir
     zoom && contar(zoom, "corte com zoom", "cortes com zoom"),
     som?.limpou && som.queda >= 1 && `chiado ${Math.round(som.queda)} dB mais baixo`,
     som && `volume de ${Math.round(som.antes)} para ${Math.round(som.depois)} LUFS`.replaceAll("-", "−"),
+    musica && `música ${ABAIXA} dB mais baixa na fala`,
   ].filter(Boolean).join(", ") + ".";
 }
 
-/** A linha do tempo do vídeo bruto: a altura é o volume; ciano fica, laranja sai, amarelo é o gancho. */
-function desenharLinha(fala, abre = []) {
+/** A linha do tempo do vídeo bruto: a altura é o volume; ciano fica, laranja sai, amarelo é o gancho. Embaixo, em verde, o volume da música. */
+function desenharLinha(fala, abre = [], volumes = null) {
   $("tempo").hidden = false;
-  Object.assign(desenharLinha, { fala, abre });
+  Object.assign(desenharLinha, { fala, abre, volumes });
   const c = $("linha"), dpr = devicePixelRatio, larg = (c.width = c.clientWidth * dpr), alt = (c.height = c.clientHeight * dpr), ctx = c.getContext("2d");
   const { bruto } = atual ?? { bruto: null };
   if (!bruto) return;
-  const n = Math.floor(larg / (5 * dpr)), passo = Math.max(1, Math.floor(bruto.length / n)), volumes = nivel(bruto, passo), cor = getComputedStyle(document.documentElement);
+  const comeco = robo.comecos(fala), alto = volumes ? alt * 0.7 : alt; // com música, a voz fica em cima
+  const barra = (i, y, h) => (ctx.beginPath(), ctx.roundRect(i * 5 * dpr, y, 3 * dpr, h, 1.5 * dpr), ctx.fill());
+  const n = Math.floor(larg / (5 * dpr)), passo = Math.max(1, Math.floor(bruto.length / n)), nivelDaVoz = nivel(bruto, passo), cor = getComputedStyle(document.documentElement);
   for (let i = 0; i < n; i++) {
-    const t = ((i + 0.5) * passo) / 48000, em = (trechos) => trechos.some(([a, b]) => a <= t && t < b), h = Math.max(0.05, Math.min(1, ((volumes[i] ?? -60) + 55) / 45)) * alt;
+    const t = ((i + 0.5) * passo) / 48000, em = (trechos) => trechos.some(([a, b]) => a <= t && t < b), h = Math.max(0.05, Math.min(1, ((nivelDaVoz[i] ?? -60) + 55) / 45)) * alto;
     ctx.fillStyle = cor.getPropertyValue(em(abre) ? "--gancho" : em(fala) ? "--fica" : "--sai");
-    ctx.beginPath();
-    ctx.roundRect(i * 5 * dpr, (alt - h) / 2, 3 * dpr, h, 1.5 * dpr);
-    ctx.fill();
+    barra(i, (alto - h) / 2, h);
+    const k = volumes ? fala.findIndex(([a, b]) => a <= t && t < b) : -1;
+    if (k < 0) continue;
+    const m = Math.max(0.04, volumes[Math.round((soma(abre) + comeco[k] + t - fala[k][0]) * 100)] ?? 0) * alt * 0.24;
+    ctx.fillStyle = cor.getPropertyValue("--musica");
+    barra(i, alt - m, m);
   }
 }
-new ResizeObserver(() => desenharLinha.fala && atual && desenharLinha(desenharLinha.fala, desenharLinha.abre)).observe($("tempo"));
+new ResizeObserver(() => desenharLinha.fala && atual && desenharLinha(desenharLinha.fala, desenharLinha.abre, desenharLinha.volumes)).observe($("tempo"));
 
 function escrever(palavras, gancho) {
   $("texto").hidden = false;
-  $("palavras").replaceChildren(...palavras.flatMap(([, , p], i) => {
+  const pausas = [...atual.pausas], meio = ([a, b]) => (a + b) / 2, ate = (t) => { // as pausas que vêm antes de `t`
+    const vem = pausas.findIndex((p) => meio(p) >= t);
+    return pausas.splice(0, vem < 0 ? pausas.length : vem).flatMap((p) => [" ", botaoDaPausa(p)]);
+  };
+  $("palavras").replaceChildren(...palavras.flatMap((w, i) => {
+    const p = w[2];
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = robo.semColchetes(p);
     b.classList.toggle("sai", robo.cortada(p));
     b.classList.toggle("gancho", !!gancho && i >= gancho.de && i <= gancho.ate);
     b.onclick = () => abrirPalavra(i);
-    return [" ", b];
-  }));
+    return [...ate(meio(w)), " ", b];
+  }), ...ate(Infinity));
+}
+const botoes = () => $("palavras").querySelectorAll("button:not(.pausa)"); // um por palavra
+
+function botaoDaPausa(pausa) {
+  const b = document.createElement("button"), quanto = `${(pausa[1] - pausa[0]).toFixed(1).replace(".", ",")} s`;
+  const pintarPausa = () => {
+    b.classList.toggle("fica", ficou(pausa));
+    b.title = ficou(pausa) ? `Pausa de ${quanto}: fica no vídeo` : `Pausa de ${quanto}: cortada. Clique para ela ficar`;
+  };
+  b.type = "button";
+  b.className = "pausa";
+  b.textContent = quanto;
+  b.onclick = () => {
+    if (ocupado) return;
+    atual.ficam = ficou(pausa) ? atual.ficam.filter(([x, y]) => x >= pausa[1] || pausa[0] >= y) : [...atual.ficam, pausa];
+    pintarPausa();
+    $("editar").classList.remove("leve");
+    fase("Mudou a pausa. Clique em “Editar de novo” para refazer o vídeo.");
+  };
+  pintarPausa();
+  return b;
 }
 
 function abrirPalavra(i) {
@@ -283,7 +348,7 @@ function abrirPalavra(i) {
   $("correcao").hidden = false;
   $("palavra").value = robo.semColchetes(p);
   $("alternar").textContent = robo.cortada(p) ? "Trazer de volta" : "Cortar do vídeo";
-  $("palavras").querySelectorAll("button").forEach((b, k) => b.classList.toggle("aberta", k === i));
+  botoes().forEach((b, k) => b.classList.toggle("aberta", k === i));
   $("palavra").focus();
 }
 
@@ -292,7 +357,7 @@ function mudar(texto) {
   atual.palavras[aberta] = [a, b, texto, true];
   $("correcao").hidden = true;
   escrever(atual.palavras);
-  $("palavras").querySelectorAll("button")[aberta]?.focus();
+  botoes()[aberta]?.focus();
   $("editar").classList.remove("leve");
   fase("Mudou o texto. Clique em “Editar de novo” para refazer o vídeo.");
 }
@@ -308,6 +373,43 @@ $("alternar").onclick = () => {
 };
 $("opcoes").onsubmit = (e) => e.preventDefault();
 $("editar").onclick = editar;
+
+$("ouvir").onclick = async () => {
+  if (tocando) return pararMusica();
+  if (opcoes.faixa.value === "minha" && !musicas.minha) return $("minha").click();
+  const ctx = (tocando = new AudioContext({ sampleRate: 48000 }));
+  $("ouvir").textContent = "Parar";
+  await pintar();
+  const canais = pegarMusica();
+  if (tocando !== ctx) return; // parou antes de começar
+  const som = ctx.createBuffer(2, canais[0].length, 48000), fonte = ctx.createBufferSource(), volume = ctx.createGain();
+  canais.forEach((c, k) => som.copyToChannel(c, k));
+  Object.assign(fonte, { buffer: som, loop: true });
+  volume.gain.value = 0.4;
+  fonte.connect(volume).connect(ctx.destination);
+  fonte.start();
+};
+$("musicas").addEventListener("change", (e) => {
+  if (e.target.name !== "faixa" || !tocando) return;
+  pararMusica();
+  $("ouvir").click(); // trocou ouvindo: já toca a outra
+});
+opcoes.musica.onchange = pararMusica;
+document.querySelector("[value=minha]").onclick = () => $("minha").click(); // clicar de novo troca o arquivo
+$("minha").oncancel = () => musicas.minha || (opcoes.faixa.value = "calma");
+$("minha").onchange = async (e) => {
+  const arquivo = e.target.files[0];
+  e.target.value = "";
+  pararMusica();
+  try {
+    const som = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await arquivo.arrayBuffer());
+    musicas.minha = [0, som.numberOfChannels > 1 ? 1 : 0].map((c) => som.getChannelData(c));
+    $("nome").textContent = arquivo.name;
+  } catch {
+    if (!musicas.minha) opcoes.faixa.value = "calma";
+    erro(new Error("Não consegui abrir essa música. Tente um .mp3 ou um .m4a."));
+  }
+};
 $("mandar").onclick = async () => {
   const url = `${location.origin}/?de=celular`;
   if (navigator.share) return navigator.share({ title: "Robô editor", url }).catch(() => {}); // fechou sem mandar: tudo bem
@@ -324,4 +426,5 @@ for (const tipo of ["dragover", "dragleave", "drop"]) addEventListener(tipo, (e)
 });
 addEventListener("beforeunload", (e) => ocupado && e.preventDefault());
 
+if ($("arquivo").files[0]) receber($("arquivo").files[0]); // escolheu antes de a página acabar de carregar
 if (!("VideoEncoder" in window)) erro(new Error("Este navegador não grava vídeo. Abra o site no Chrome ou no Edge, no computador."));

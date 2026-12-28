@@ -43,14 +43,14 @@ export async function mudarTaxa(audio, de, para) {
 }
 
 /** O som só com os trechos que ficam. 10 ms de fade em cada ponta: o corte no meio da fala não estala. */
-function cortarSom(audio, fala) {
+export function cortarSom(audio, fala) {
   const partes = fala.map(([a, b]) => audio.slice(Math.round(a * TAXA), Math.round(b * TAXA)));
-  const saida = new AudioBuffer({ length: partes.reduce((t, p) => t + p.length, 0), sampleRate: TAXA });
+  const saida = new Float32Array(partes.reduce((t, p) => t + p.length, 0));
   let em = 0;
   for (const p of partes) {
     const n = Math.min(480, p.length >> 1);
     for (let i = 0; i < n; i++) { p[i] *= i / n; p[p.length - 1 - i] *= i / n; }
-    saida.copyToChannel(p, 0, em);
+    saida.set(p, em);
     em += p.length;
   }
   return saida;
@@ -104,7 +104,7 @@ async function desenharLegenda(palavras, larg, cor) {
 }
 
 /** Monta o vídeo e devolve um Blob .mp4. `tela` é o canvas da página: dá para ver o robô trabalhando. */
-export async function montar({ video, larg, alt, fps }, { audio, fala, escalas, palavras, cor, altura, foco, tela, aoAndar }) {
+export async function montar({ video, larg, alt, fps }, { canais, fala, escalas, palavras, cor, altura, foco, tela, aoAndar }) {
   tela.width = larg;
   tela.height = alt;
   const ctx = tela.getContext("2d", { alpha: false }), total = fala.reduce((t, [a, b]) => t + b - a, 0), quadros = Math.round(total * fps);
@@ -112,9 +112,9 @@ export async function montar({ video, larg, alt, fps }, { audio, fala, escalas, 
   if (!codVideo || !codSom) throw new Error("Seu navegador não grava vídeo .mp4. Abra o site no Chrome ou no Edge, no computador.");
   const saida = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
   const imagem = new CanvasSource(tela, { codec: codVideo, quality: new Quality({ bitrate: Math.round(larg * alt * fps * 0.19) }) });
-  const voz = new AudioBufferSource({ codec: codSom, quality: new Quality({ bitrate: 192000 }) });
+  const som = new AudioBufferSource({ codec: codSom, quality: new Quality({ bitrate: 192000 }) });
   saida.addVideoTrack(imagem, { frameRate: fps });
-  saida.addAudioTrack(voz);
+  saida.addAudioTrack(som);
   await saida.start();
 
   const legenda = palavras.length ? await desenharLegenda(palavras, larg, cor) : null, comeco = comecos(fala);
@@ -139,7 +139,12 @@ export async function montar({ video, larg, alt, fps }, { audio, fala, escalas, 
     ultimo?.close();
     imagem.close();
   };
-  const gravarSom = async () => { await voz.add(cortarSom(audio, fala)); voz.close(); };
+  const gravarSom = async () => {
+    const pronto = new AudioBuffer({ length: canais[0].length, numberOfChannels: canais.length, sampleRate: TAXA });
+    canais.forEach((c, k) => pronto.copyToChannel(c, k));
+    await som.add(pronto);
+    som.close();
+  };
   await Promise.all([gravarImagem(), gravarSom()]);
   await saida.finalize();
   aoAndar(1);
