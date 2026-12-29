@@ -63,7 +63,20 @@ progress::-webkit-progress-bar { background: var(--linha); }
 progress::-webkit-progress-value { background: var(--fica); }
 progress::-moz-progress-bar { background: var(--fica); }
 
-#tempo, #ganchos, #texto { margin-top: 40px; }
+#tempo, #capa, #ganchos, #texto { margin-top: 40px; }
+#previa { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 18px; }
+#folha { display: block; width: 100%; border-radius: 16px; }
+#quadros { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 12px; }
+#quadros button { position: relative; min-height: 0; padding: 0; border-radius: 12px; background: none; overflow: hidden; }
+#quadros canvas { display: block; max-width: 100%; max-height: 170px; }
+#quadros button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--fica); }
+#quadros time { position: absolute; left: 6px; bottom: 6px; padding: 4px 8px; border-radius: 8px; background: #070b14cc; color: var(--claro); font-size: 14px; font-variant-numeric: tabular-nums; }
+#previa label { display: block; margin: 20px 0 6px; font-weight: 700; }
+#titulo { width: 100%; max-width: 460px; height: 48px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 10px; background: var(--fundo); color: inherit; font: inherit; }
+#titulos { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+#titulos button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--linha); color: var(--claro); font-size: 16px; font-weight: 500; }
+#titulos button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fica); }
+#baixar-capa { margin-top: 18px; }
 #linha { display: block; width: 100%; height: 110px; }
 #resumo { margin-top: 10px; max-width: none; }
 #frases { margin-top: 16px; }
@@ -100,5 +113,7 @@ footer { margin-top: 64px; padding: 24px 0 40px; border-top: 1px solid var(--lin
   #painel { order: -1; }
   #palco { width: min(100%, 300px); margin: 0 auto; }
   main:has(.cheio) #painel { order: 0; }
+  #previa { grid-template-columns: minmax(0, 1fr); }
+  #folha { width: min(100%, 270px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

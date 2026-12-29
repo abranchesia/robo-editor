@@ -1,6 +1,7 @@
 // Confere o cérebro do site com o do Terminal: os mesmos exemplos do teste do robo.py. Rode: node site/testes/confere.mjs
 import assert from "node:assert/strict";
-import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, trechosDeFala, vicios, zooms } from "../robo.js";
+import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, titulos, trechosDeFala, vicios, zooms } from "../robo.js";
+import { defeito, escolher, nota, ondeCabe, quebrar } from "../capa.js";
 import { ABAIXA, compor, misturar, volumeDaMusica } from "../musica.js";
 import { lufs, somDeEstudio } from "../som.js";
 
@@ -56,4 +57,25 @@ for (const nome of ["calma", "animada", "seria"]) {
   const pausa = lufs(canais[0].slice(48000 * 4, 48000 * 5.5)), fala = lufs(canais[0].slice(0, 48000 * 3));
   assert.ok(fala - pausa > 4 && fala - pausa < 14, `${nome}: na pausa a música ficou ${fala - pausa} dB abaixo da voz`);
 }
+
+// a capa: por que um quadro sai, os três melhores (separados no tempo) e onde o título cabe sem tapar o rosto
+const bom = { rosto: { x: 0.3, y: 0.35, w: 0.38, h: 0.27 }, piscando: 0.05, desviando: 0.1, boca: 0.05, sorriso: 0.3, virado: 4, foco: 100 };
+const muda = (o) => defeito({ ...bom, ...o }, 100);
+assert.deepEqual([{}, { rosto: null }, { piscando: 0.7 }, { foco: 30 }, { boca: 0.5 }, { virado: 40 }, { desviando: 0.8 }].map(muda), [null, "sem rosto", "olho fechado", "borrado", "boca no meio da fala", "olhando para o lado", "olhando para o lado"]);
+assert.ok(nota(bom, 100) > nota({ ...bom, piscando: 0.3 }, 100) && nota(bom, 100) > nota({ ...bom, boca: 0.25 }, 100));
+const visto = escolher(Array.from({ length: 40 }, (_, t) => ({ ...bom, t, piscando: t < 10 ? 0.9 : 0.05, boca: [20, 21, 30].includes(t) ? 0 : 0.2 })));
+assert.deepEqual([visto.vistos, visto.fora, visto.serviram], [40, { "olho fechado": 10 }, 30]);
+assert.deepEqual(visto.melhores.map((q) => q.t).slice(0, 2), [20, 30]); // o 21 é igual ao 20: não entra
+assert.ok(visto.melhores.length === 3 && visto.melhores.every((q) => q.t >= 10));
+assert.equal(escolher([0, 5, 9].map((t) => ({ t, rosto: null, foco: t }))).melhores[0].t, 9); // sem rosto: o mais nítido
+assert.deepEqual(escolher([]).melhores, []);
+for (const y of [0.05, 0.2, 0.35, 0.5, 0.62]) {
+  const { de, ate, embaixo } = ondeCabe({ ...bom.rosto, y }, 1080, 1920);
+  assert.ok(de >= 240 && ate <= 1680 && ate - de >= 300, `rosto em ${y}: o título sai do corte do perfil`);
+  assert.ok(embaixo ? de >= (y + 0.27) * 1920 : ate <= y * 1920, `rosto em ${y}: o título tapa o rosto`);
+}
+const deitado = ondeCabe({ x: 0.5, y: 0.2, w: 0.2, h: 0.5 }, 1920, 1080);
+assert.ok(deitado.lado === "esquerda" && deitado.x > 0 && deitado.x + deitado.largura < 0.5 * 1920);
+assert.deepEqual(quebrar("ele faz a capa sozinho".split(" "), 2, (s) => s.length), ["ele faz a", "capa sozinho"]);
+assert.deepEqual(titulos(oracoes(fala)), ["Oito em cada dez pessoas erram isso", "Eu perdi tudo num dia só"]); // "E ele faz tudo sozinho" depende da frase de antes
 console.log("cérebro do site: ok");

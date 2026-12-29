@@ -236,11 +236,34 @@ export function oracoes(palavras) {
 const FORA = /^(oi|olá|fala|e aí|bom dia|boa tarde|boa noite|gente|pessoal|sejam|bem-vind\p{L}+|meu nome|aqui é|eu sou|hoje eu (vim|quero|vou)|o tema|dia \S+ do)(?!\p{L})|(?<!\p{L})(segue|link|bio|like|curt[ae]|compartilha|inscreve|comenta aqui|manda pra)(?!\p{L})|(?<!\p{L})dia \d+(?!\d)/iu;
 const PRESA = /^(aí|e|mas|então|isso|assim|bom|depois|agora|que|ele|ela|o que|como)(?!\p{L})|(?<!\p{L})(isso|isto|ess[ae]|est[ae]) aqui[.?!]*$/iu;
 
+const SOLTA = /(?<!\p{L})(o|a|os|as|um|uma|de|do|da|dos|das|em|no|na|e|ou|que|com|para|pra|por|se|mas|ele|ela|quando|porque|assim)$|^(ou|para|pra|com|de|do|da|no|na|quando|porque|se|por|em|né|tipo|até|também)(?!\p{L})/iu; // pedaço que não fecha a ideia
 /** As frases que podem abrir o vídeo: de 4 a 22 palavras e que se entendem sozinhas. */
 export const podemAbrir = (frases) => frases.filter(({ texto }) => {
   const n = texto.split(" ").length;
   return n >= 4 && n <= 22 && !FORA.test(texto) && !PRESA.test(texto);
 });
+
+// O que faz um título curto chamar: número, negação, promessa grande, pergunta e falar com quem vê.
+const PUXA = [[/\d|(?<!\p{L})(dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|cem|mil)(?!\p{L})/iu, 2], [/(?<!\p{L})(não|nunca|ninguém|nada|nenhum\p{L}*|sem|pare|para de|erro|errad\p{L}+)(?!\p{L})/iu, 2], [/(?<!\p{L})(sozinh\p{L}+|tudo|todo\p{L}*|só|grátis|de graça|segredo|melhor|pior|primeir\p{L}+)(?!\p{L})/iu, 1.5], [/\?$/, 1], [/(?<!\p{L})(você|seu|sua|seus|suas)(?!\p{L})/iu, 1]];
+
+/** Os títulos que a fala sugere para a capa: frases ditas, de 3 a 8 palavras, inteiras ou até a vírgula, da mais forte para a mais fraca. `gancho`: a frase que abre o vídeo vem antes. */
+export function titulos(frases, gancho = null, quantos = 3) {
+  const lista = [];
+  frases.forEach(({ de, texto }, ordem) => {
+    for (const parte of new Set([texto, ...texto.split(/[,;:]\s+/)])) {
+      const nua = parte.replace(/[.,;:!"“”]+$/, "").replace(/^["“]/, "").replace(/ %/g, "%").trim(), n = nua.split(" ").length;
+      if (n < 3 || n > 8 || nua.length > 48 || FORA.test(nua) || PRESA.test(nua) || SOLTA.test(nua)) continue;
+      const nota = PUXA.reduce((s, [re, v]) => s + (re.test(nua) ? v : 0), 0) - Math.abs(n - 4.5) * 0.35 - (parte === texto ? 0 : 0.8) - ordem * 0.01 + (gancho?.de === de ? 4 : 0);
+      lista.push({ texto: nua[0].toUpperCase() + nua.slice(1), nota });
+    }
+  });
+  const saem = []; // um pedaço de outro que já entrou não entra de novo
+  for (const { texto } of lista.sort((x, y) => y.nota - x.nota)) {
+    const t = texto.toLowerCase();
+    if (saem.length < quantos && !saem.some((s) => s.toLowerCase().includes(t) || t.includes(s.toLowerCase()))) saem.push(texto);
+  }
+  return saem;
+}
 
 /** Os pedaços de fala entre dois tempos. */
 export const recortar = (fala, a, b) => fala.map(([x, y]) => [Math.max(x, a), Math.min(y, b)]).filter(([x, y]) => y - x >= 0.05);

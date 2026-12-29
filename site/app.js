@@ -1,5 +1,6 @@
-// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js) e a montagem (video.js).
+// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js), a montagem (video.js) e a capa (capa.js).
 import * as robo from "./robo.js";
+import { acharQuadros, pintarCapa } from "./capa.js";
 import { ABAIXA, compor, misturar } from "./musica.js";
 import { nivel, somDeEstudio } from "./som.js";
 import { abrir, cortarSom, montar, mudarTaxa, tirarSom } from "./video.js";
@@ -12,7 +13,7 @@ const soma = (trechos) => trechos.reduce((t, [a, b]) => t + b - a, 0);
 const pintar = () => new Promise((r) => setTimeout(r, 30)); // deixa a tela mostrar a fase antes de uma conta pesada
 const avisar = (o_que, detalhe) => dispatchEvent(new CustomEvent("robo", { detail: { o_que, detalhe } })); // quem conta é o visita.js; sem ele, nada muda
 
-let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho, pausas, ficam }
+let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho, pausas, ficam, capa }
 let ouvido = null, ocupado = false, aberta = -1, endereco = null, tocando = null;
 const musicas = {}; // as que já foram feitas ou abertas: os dois canais, a 48 kHz
 
@@ -35,7 +36,7 @@ function trabalhando(sim) {
   ocupado = sim;
   $("editar").disabled = sim || !atual;
   $("trocar").hidden = sim || !atual;
-  $("frases").inert = sim;
+  $("frases").inert = $("capa").inert = sim;
   for (const el of opcoes) el.disabled = sim;
 }
 
@@ -44,7 +45,7 @@ async function receber(arquivo) {
   atual = null;
   trabalhando(true);
   mostrar("tela");
-  for (const id of ["baixar", "tempo", "ganchos", "texto", "correcao"]) $(id).hidden = true;
+  for (const id of ["baixar", "tempo", "capa", "ganchos", "texto", "correcao"]) $(id).hidden = true;
   try {
     fase("Abrindo o vídeo…", -1);
     const midia = await abrir(arquivo);
@@ -252,12 +253,69 @@ async function editar() {
     fase("Pronto. Confira o vídeo e baixe.");
     avisar("pronto");
     contas({ total, final: soma(trechos), gancho: abre.length ? atual.palavras[frase.de][0] : null, sil: cortes.length, deixou: sil.filter(ficou).length, escalas, som, musica, legenda, precisaOuvir });
+    $("capa").hidden = true;
+    if (opcoes.capa.checked) await fazerCapa(total, frase);
   } catch (e) {
     mostrar("video");
     erro(e);
   }
   trabalhando(false);
 }
+
+/** A capa: os 3 melhores quadros do bruto e um título tirado da fala. O vídeo já está pronto: se ela falhar, ele continua lá. */
+async function fazerCapa(total, gancho) {
+  try {
+    const nova = !atual.capa;
+    if (nova) {
+      fase("O vídeo está pronto. Abrindo o olho do robô para a capa…", -1);
+      const achado = await acharQuadros(atual.midia, total, (feito) => fase(`O vídeo está pronto. Escolhendo a capa… ${Math.round(feito * 100)}%`, feito));
+      atual.capa = { ...achado, escolha: achado.melhores[0], titulo: null };
+    }
+    const c = atual.capa, saiu = Object.values(c.fora).reduce((s, n) => s + n, 0), motivos = Object.entries(c.fora).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${n} ${n === 1 ? m : (PLURAL[m] ?? m)}`);
+    c.sugestoes = atual.palavras ? robo.titulos(robo.oracoes(atual.palavras), gancho) : [];
+    $("conta").textContent = `Olhei ${c.vistos} quadros do seu vídeo${saiu ? ` e tirei ${saiu}: ${motivos.join(", ")}` : ""}. ${c.serviram ? "Estes são os melhores." : "Nenhum passou, então separei os mais nítidos."} Clique para trocar.`;
+    $("titulo").value = c.titulo ?? c.sugestoes[0] ?? "";
+    $("capa").hidden = false;
+    await mostrarCapa();
+    fase("Pronto. Confira o vídeo e a capa, e baixe.");
+  } catch (e) {
+    console.warn("sem a capa:", e);
+    fase("Pronto. Confira o vídeo e baixe. A capa não saiu: confira a internet e edite de novo.");
+  }
+}
+const PLURAL = { borrado: "borrados", "olho fechado": "de olho fechado", "boca no meio da fala": "com a boca no meio da fala", "olhando para o lado": "olhando para o lado" };
+
+async function mostrarCapa() {
+  const c = atual.capa;
+  $("quadros").replaceChildren(...c.melhores.map((q) => {
+    const b = document.createElement("button"), mini = document.createElement("canvas"), quando = document.createElement("time");
+    mini.height = 340;
+    mini.width = Math.round((340 * q.imagem.width) / q.imagem.height);
+    mini.getContext("2d").drawImage(q.imagem, 0, 0, mini.width, mini.height);
+    quando.textContent = minuto(q.t);
+    b.type = "button";
+    b.title = `Quadro de ${minuto(q.t)}`;
+    b.setAttribute("aria-pressed", q === c.escolha);
+    b.append(mini, quando);
+    b.onclick = () => ((c.escolha = q), mostrarCapa());
+    return b;
+  }));
+  $("titulos").replaceChildren(...c.sugestoes.map((texto) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = texto;
+    b.setAttribute("aria-pressed", texto === $("titulo").value);
+    b.onclick = () => (($("titulo").value = c.titulo = texto), mostrarCapa());
+    return b;
+  }));
+  await pintarCapa($("folha"), c.escolha, $("titulo").value, opcoes.cor.value);
+}
+$("titulo").oninput = () => ((atual.capa.titulo = $("titulo").value), mostrarCapa());
+$("baixar-capa").onclick = () => $("folha").toBlob((png) => {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(png), download: `${atual.nome}-capa.png` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+});
 
 /** O resumo do que o robô fez, com os números de verdade. */
 function contas({ total, final, gancho, sil, deixou, escalas, som, musica, legenda, precisaOuvir }) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robô editor</title>
-<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som e põe a música. De graça, e o vídeo não sai do seu computador.">
+<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som, põe a música e faz a capa. De graça, e o vídeo não sai do seu computador.">
 <meta property="og:title" content="Robô editor">
 <meta property="og:description" content="Arraste o vídeo, e o robô edita. De graça, e o vídeo não sai do seu computador.">
 <meta name="theme-color" content="#070B14">
@@ -44,7 +44,7 @@
       <label><input type="checkbox" name="zoom" checked><span>Zoom a cada corte</span></label>
       <label><input type="checkbox" name="som" checked><span>Som de estúdio</span></label>
       <label><input type="checkbox" name="gancho"><span>Gancho: abre com a melhor frase <small>Na 1ª vez, baixa mais 470 MB</small></span></label>
-      <label><input type="checkbox" name="musica"><span>Música: abaixa quando você fala <small>Novo. Escolha uma das três ou use a sua</small></span></label>
+      <label><input type="checkbox" name="musica"><span>Música: abaixa quando você fala <small>Escolha uma das três ou use a sua</small></span></label>
       <fieldset id="musicas" aria-label="Qual música">
         <label><input type="radio" name="faixa" value="calma" checked>Calma</label>
         <label><input type="radio" name="faixa" value="animada">Animada</label>
@@ -54,6 +54,7 @@
         <button type="button" id="ouvir" class="leve">Ouvir</button>
         <p>As três são do robô, livres para usar. A sua precisa ser uma que você pode publicar.</p>
       </fieldset>
+      <label><input type="checkbox" name="capa" checked><span>Capa: o melhor quadro, com título <small>Novo. Na 1ª vez, baixa mais 6 MB</small></span></label>
       <details>
         <summary>Ajustes</summary>
         <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
@@ -76,6 +77,22 @@
 <section id="tempo" hidden>
   <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai, em amarelo o gancho, em verde o volume da música"></canvas>
   <p id="resumo"></p>
+</section>
+
+<section id="capa" hidden>
+  <h2>A capa</h2>
+  <p id="conta"></p>
+  <div id="previa">
+    <canvas id="folha" role="img" aria-label="A capa do vídeo, com o título"></canvas>
+    <div>
+      <div id="quadros" role="group" aria-label="Os quadros que ele escolheu"></div>
+      <label for="titulo">Título</label>
+      <input id="titulo" maxlength="80" autocomplete="off" placeholder="Escreva um título curto">
+      <div id="titulos" role="group" aria-label="Títulos tirados da sua fala"></div>
+      <p>O título fica no pedaço da capa que aparece no seu perfil.</p>
+      <button type="button" id="baixar-capa">Baixar a capa</button>
+    </div>
+  </div>
 </section>
 
 <section id="ganchos" hidden>
