@@ -1,8 +1,9 @@
 // O gancho: uma IA de texto pequena (Qwen3.5, 0,8 bilhão de parâmetros) lê as frases do vídeo e dá uma nota a cada uma.
 // Roda na placa de vídeo, fora da tela principal (Web Worker). O modelo vem do Hugging Face uma vez; o texto não sai daqui.
-import { AutoModelForCausalLM, AutoTokenizer, LogitsProcessor, LogitsProcessorList } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
-import { avisarDownload } from "./modelo.js";
+import { AutoModelForCausalLM, AutoTokenizer, env, LogitsProcessor, LogitsProcessorList } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+import { avisarDownload, buscar } from "./modelo.js";
 
+env.fetch = buscar;
 const MODELO = "onnx-community/Qwen3.5-0.8B-Text-ONNX", MB = 470;
 const LETRAS = "ABCDEFGHIJKLMNOP"; // até 16 frases por vez
 const VOLTAS = 12;

@@ -4,6 +4,8 @@ import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repeti
 import { defeito, escolher, nota, ondeCabe, quebrar } from "../capa.js";
 import { ABAIXA, compor, misturar, volumeDaMusica } from "../musica.js";
 import { lufs, somDeEstudio } from "../som.js";
+import { buscar } from "../modelo.js";
+import { createServer } from "node:http";
 
 const frase = (s) => s.split(" ").map((w, i) => [i * 0.5, i * 0.5 + 0.4, w]);
 assert.deepEqual(repetidas(frase("eu sempre travo na palavra paralele... eu sempre travo na palavra paralelepípedo.")), [0, 1, 2, 3, 4, 5]);
@@ -15,6 +17,22 @@ assert.deepEqual(zooms([[0, 2], [3, 5], [6, 8]], 1.15), [1, 1.15, 1]);
 assert.deepEqual(zooms([[0, 2], [3, 3.5], [4, 6], [7, 9]], 1.15), [1, 1.15, 1.15, 1]);
 assert.deepEqual(tirar([[0, 5]], [[1, 2]]), [[0, 1], [2, 5]]);
 assert.deepEqual(janelas([[0, 10], [11, 20], [21, 40], [50, 110]]), [[0, 20], [21, 40], [50, 78], [78, 106], [106, 110]]);
+
+// o servidor falha, e a internet cai duas vezes no meio do download do modelo: ele segue de onde parou e o arquivo chega inteiro
+const arquivo = Uint8Array.from({ length: 300000 }, (_, i) => (i * 7919) % 251), pedidos = [];
+const servidor = createServer((q, r) => {
+  const de = +(q.headers.range?.match(/\d+/)?.[0] ?? 0);
+  pedidos.push(de);
+  if (pedidos.length === 1) return r.writeHead(504).end();
+  if (pedidos.length === 3) return q.socket.destroy(); // ainda sem internet
+  r.writeHead(de ? 206 : 200);
+  if (pedidos.length < 5) r.write(arquivo.slice(de, de + 100000), () => setTimeout(() => q.socket.destroy(), 50));
+  else r.end(arquivo.slice(de));
+});
+await new Promise((ok) => servidor.listen(0, ok));
+assert.deepEqual(new Uint8Array(await (await buscar(`http://127.0.0.1:${servidor.address().port}/modelo.onnx`)).arrayBuffer()), arquivo);
+assert.deepEqual(pedidos, [0, 0, 100000, 100000, 200000]);
+servidor.close();
 
 // voz de mentira, baixa e com chiado: 2 s de som, 1 s de pausa
 let semente = 1;
