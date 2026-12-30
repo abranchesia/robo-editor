@@ -1,7 +1,8 @@
-// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js), a montagem (video.js) e a capa (capa.js).
+// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js), a montagem (video.js), a capa (capa.js) e o texto do post (post.js).
 import * as robo from "./robo.js";
 import { acharQuadros, pintarCapa } from "./capa.js";
 import { ABAIXA, compor, misturar } from "./musica.js";
+import { aberturas, escreverPost } from "./post.js";
 import { nivel, somDeEstudio } from "./som.js";
 import { abrir, cortarSom, montar, mudarTaxa, tirarSom } from "./video.js";
 
@@ -13,7 +14,7 @@ const soma = (trechos) => trechos.reduce((t, [a, b]) => t + b - a, 0);
 const pintar = () => new Promise((r) => setTimeout(r, 30)); // deixa a tela mostrar a fase antes de uma conta pesada
 const avisar = (o_que, detalhe) => dispatchEvent(new CustomEvent("robo", { detail: { o_que, detalhe } })); // quem conta é o visita.js; sem ele, nada muda
 
-let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho, pausas, ficam, capa }
+let atual = null; // o vídeo aberto: { nome, midia, bruto, audio16, palavras, som, gancho, pausas, ficam, capa, post }
 let ouvido = null, ocupado = false, aberta = -1, endereco = null, tocando = null;
 const musicas = {}; // as que já foram feitas ou abertas: os dois canais, a 48 kHz
 
@@ -36,7 +37,7 @@ function trabalhando(sim) {
   ocupado = sim;
   $("editar").disabled = sim || !atual;
   $("trocar").hidden = sim || !atual;
-  $("frases").inert = $("capa").inert = sim;
+  $("frases").inert = $("capa").inert = $("post").inert = sim;
   for (const el of opcoes) el.disabled = sim;
 }
 
@@ -45,7 +46,7 @@ async function receber(arquivo) {
   atual = null;
   trabalhando(true);
   mostrar("tela");
-  for (const id of ["baixar", "tempo", "capa", "ganchos", "texto", "correcao"]) $(id).hidden = true;
+  for (const id of ["baixar", "tempo", "capa", "post", "ganchos", "texto", "correcao"]) $(id).hidden = true;
   try {
     fase("Abrindo o vídeo…", -1);
     const midia = await abrir(arquivo);
@@ -203,7 +204,7 @@ async function editar() {
     let fala = opcoes.silencios.checked ? robo.trechosDeFala(cortes, total) : [[0, total]];
     desenharLinha(fala);
 
-    const precisaOuvir = opcoes.legenda.checked || opcoes.vicios.checked || opcoes.repetidas.checked || opcoes.gancho.checked;
+    const precisaOuvir = opcoes.legenda.checked || opcoes.vicios.checked || opcoes.repetidas.checked || opcoes.gancho.checked || opcoes.post.checked;
     let frase = null, abre = []; // o gancho: a frase e os pedaços dela, que tocam antes de tudo
     $("ganchos").hidden = true;
     if (precisaOuvir) {
@@ -253,8 +254,9 @@ async function editar() {
     fase("Pronto. Confira o vídeo e baixe.");
     avisar("pronto");
     contas({ total, final: soma(trechos), gancho: abre.length ? atual.palavras[frase.de][0] : null, sil: cortes.length, deixou: sil.filter(ficou).length, escalas, som, musica, legenda, precisaOuvir });
-    $("capa").hidden = true;
+    $("capa").hidden = $("post").hidden = true;
     if (opcoes.capa.checked) await fazerCapa(total, frase);
+    if (opcoes.post.checked) (fazerPost(frase), ($("fase").textContent += " O texto do post está mais embaixo."));
   } catch (e) {
     mostrar("video");
     erro(e);
@@ -316,6 +318,54 @@ $("baixar-capa").onclick = () => $("folha").toBlob((png) => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 });
+
+/** O texto do post, com as frases da pessoa. O que ela mudou à mão só sai se ela pedir outro. */
+function fazerPost(gancho) {
+  const p = (atual.post ??= { curto: false, abre: null, mexeu: false }), frases = robo.oracoes(atual.palavras), todas = aberturas(frases, Infinity);
+  p.gancho = gancho;
+  if (!p.mexeu) { // a primeira linha: a que a pessoa escolheu, a do gancho do vídeo ou a mais forte
+    p.primeira = [p.abre, gancho].filter(Boolean).map((f) => todas.find(mesma(f))).find(Boolean) ?? todas[0];
+    $("escrito").value = escreverPost(frases, { gancho: p.primeira, curto: p.curto, exemplos: posts() });
+  }
+  const tres = todas.slice(0, 3), ops = p.primeira && !tres.some(mesma(p.primeira)) ? [p.primeira, ...tres.slice(0, 2)] : tres;
+  $("aberturas").replaceChildren(...ops.map((f) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = f.texto;
+    b.setAttribute("aria-pressed", mesma(p.primeira)(f));
+    b.onclick = () => outroPost({ abre: f });
+    return b;
+  }));
+  for (const b of $("tamanhos").children) b.setAttribute("aria-pressed", !!b.dataset.curto === p.curto);
+  $("sobre-post").textContent = $("escrito").value ? `Só tem frase sua: ${posts().every((t) => t.trim()) ? "as do vídeo e as que se repetem nos seus posts" : "ele escolhe, limpa e põe em ordem"}. Mude o que quiser aqui mesmo.` : "Não achei frases que virem um texto. Escreva o seu aqui.";
+  contarLetras();
+  $("post").hidden = false;
+}
+const outroPost = (muda) => (Object.assign(atual.post, muda, { mexeu: false }), fazerPost(atual.post.gancho));
+for (const b of $("tamanhos").children) b.onclick = () => outroPost({ curto: !!b.dataset.curto });
+function contarLetras() {
+  const t = $("escrito").value, n = t.match(/#[\p{L}\d_]+/gu)?.length ?? 0;
+  $("letras").textContent = `${t.length.toLocaleString("pt-BR")} de 2.200 letras, ${n} de 5 hashtags: é o que o Instagram aceita.`;
+  $("letras").classList.toggle("passou", n > 5);
+}
+$("escrito").oninput = () => ((atual.post.mexeu = true), contarLetras());
+$("copiar").onclick = async () => {
+  const copiou = await navigator.clipboard?.writeText($("escrito").value).then(() => true, () => false);
+  if (!copiou) $("escrito").select(); // sem permissão: deixa marcado para a pessoa copiar
+  $("copiar").textContent = copiou ? "Copiado" : "Aperte Ctrl+C ou ⌘C";
+  setTimeout(() => ($("copiar").textContent = "Copiar o texto"), 2500);
+};
+// os posts antigos da pessoa: ficam só neste navegador
+const colados = [...document.querySelectorAll(".exemplo")], posts = () => colados.map((c) => c.value);
+try {
+  JSON.parse(localStorage.getItem("robo-posts") ?? "[]").forEach((t, i) => colados[i] && (colados[i].value = t));
+} catch {}
+for (const c of colados) c.oninput = () => {
+  try {
+    localStorage.setItem("robo-posts", JSON.stringify(posts()));
+  } catch {}
+  outroPost({});
+};
 
 /** O resumo do que o robô fez, com os números de verdade. */
 function contas({ total, final, gancho, sil, deixou, escalas, som, musica, legenda, precisaOuvir }) {

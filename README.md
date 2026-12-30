@@ -17,6 +17,7 @@ Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar
 - **Quer música?** Ligue a opção "Música" e escolha: calma, animada, séria ou a sua. Ela abaixa antes da primeira palavra e sobe quando você para.
 - **Quer deixar uma pausa?** O robô corta todas, e os tempos cortados aparecem no meio do texto. Clique num deles, e a pausa fica: é nela que a música sobe.
 - **Quer uma capa?** Ela sai junto com o vídeo: o robô escolhe os 3 melhores quadros, põe um título tirado da sua fala, e você troca o que quiser e baixa a imagem. Na primeira vez, baixa mais uns 6 MB.
+- **Quer o texto do post?** Ele sai junto, com as frases que você falou e as hashtags. Você troca a primeira linha, muda o que quiser e copia. Se colar dois posts antigos, ele segue o seu jeito.
 - **No celular ele não edita:** a página só manda o link para você abrir no computador.
 
 O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
@@ -37,6 +38,7 @@ O site conta as visitas, a cidade aproximada, os botões clicados e os erros ([`
 | 8 | Gancho: uma IA lê a sua fala e põe a frase mais forte no começo (só no site) |
 | 9 | Música: abaixa sozinha quando você fala e sobe na pausa (só no site) |
 | 10 | Capa: acha os melhores quadros do vídeo e escreve o título sem tapar o rosto (só no site) |
+| 11 | Texto do post: junta as suas frases, com as hashtags, no jeito dos seus posts (só no site) |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -69,6 +71,16 @@ As três músicas são deste projeto e nascem de um código, [`site/musica.js`](
 5. Põe o título embaixo do queixo ou em cima do cabelo, dentro do pedaço da capa que aparece no perfil do Instagram. No vídeo deitado, o título vai ao lado do rosto.
 
 O MediaPipe roda no seu navegador, e a imagem não sai do computador. A versão dele é presa na 0.10.21 de propósito: as mais novas mandam estatísticas de uso para o Google.
+
+## Como ele escreve o post
+
+1. Separa a sua fala em frases e tira o que não serve para ler: cumprimento, "olha aqui" e o que só faz sentido com a imagem.
+2. Escolhe a primeira linha: a frase do gancho, se você ligou essa opção, ou a mais forte. Mostra outras para você trocar.
+3. Junta as frases mais fortes, na ordem em que você falou, até dar o tamanho. O pedido ("segue", "link na bio") e o "amanhã" vão para o fim.
+4. Tira as hashtags dos assuntos que você mais repetiu. São no máximo 5, o limite do Instagram.
+5. Se você colar dois posts seus, copia o que se repete neles: a primeira linha (e anda o número do episódio), o emoji, o tamanho do parágrafo, as linhas do fim e as hashtags. Eles ficam guardados só no seu navegador.
+
+Aqui não tem IA escrevendo. Testamos um modelo pequeno, que cabe no navegador: ele repetiu frases e inventou coisas que ninguém disse. Por isso o robô só usa o que você falou. Se a legenda tiver uma palavra errada, o post sai com ela: corrija na legenda e edite de novo, ou mude direto no texto.
 
 ## Como usar no Terminal
 

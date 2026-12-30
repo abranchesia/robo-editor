@@ -226,7 +226,8 @@ export function oracoes(palavras) {
     if (cola && !atual && saida.length) atual = saida.pop();
     if (atual) Object.assign(atual, { ate: i, texto: atual.texto + (cola ? "" : " ") + p });
     else atual = { de: i, ate: i, texto: p };
-    if (/[.?!]["”]?$/.test(p) && !p.endsWith("...")) atual = (saida.push(atual), null);
+    const parou = !p.endsWith("...") || /^["“]?\p{Lu}/u.test(palavras.slice(i + 1).find(([, , q]) => !cortada(q))?.[2] ?? ""); // "e aqui... Quem acha?": são duas
+    if (/[.?!]["”]?$/.test(p) && parou) atual = (saida.push(atual), null);
   });
   if (atual) saida.push(atual);
   return saida;
@@ -244,7 +245,7 @@ export const podemAbrir = (frases) => frases.filter(({ texto }) => {
 });
 
 // O que faz um título curto chamar: número, negação, promessa grande, pergunta e falar com quem vê.
-const PUXA = [[/\d|(?<!\p{L})(dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|cem|mil)(?!\p{L})/iu, 2], [/(?<!\p{L})(não|nunca|ninguém|nada|nenhum\p{L}*|sem|pare|para de|erro|errad\p{L}+)(?!\p{L})/iu, 2], [/(?<!\p{L})(sozinh\p{L}+|tudo|todo\p{L}*|só|grátis|de graça|segredo|melhor|pior|primeir\p{L}+)(?!\p{L})/iu, 1.5], [/\?$/, 1], [/(?<!\p{L})(você|seu|sua|seus|suas)(?!\p{L})/iu, 1]];
+export const PUXA = [[/\d|(?<!\p{L})(dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|cem|mil)(?!\p{L})/iu, 2], [/(?<!\p{L})(não|nunca|ninguém|nada|nenhum\p{L}*|sem|pare|para de|erro|errad\p{L}+)(?!\p{L})/iu, 2], [/(?<!\p{L})(sozinh\p{L}+|tudo|todo\p{L}*|só|grátis|de graça|segredo|melhor|pior|primeir\p{L}+)(?!\p{L})/iu, 1.5], [/\?$/, 1], [/(?<!\p{L})(você|seu|sua|seus|suas)(?!\p{L})/iu, 1]];
 
 /** Os títulos que a fala sugere para a capa: frases ditas, de 3 a 8 palavras, inteiras ou até a vírgula, da mais forte para a mais fraca. `gancho`: a frase que abre o vídeo vem antes. */
 export function titulos(frases, gancho = null, quantos = 3) {

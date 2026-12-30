@@ -63,7 +63,7 @@ progress::-webkit-progress-bar { background: var(--linha); }
 progress::-webkit-progress-value { background: var(--fica); }
 progress::-moz-progress-bar { background: var(--fica); }
 
-#tempo, #capa, #ganchos, #texto { margin-top: 40px; }
+#tempo, #capa, #post, #ganchos, #texto { margin-top: 40px; }
 #previa { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 18px; }
 #folha { display: block; width: 100%; border-radius: 16px; }
 #quadros { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 12px; }
@@ -77,6 +77,18 @@ progress::-moz-progress-bar { background: var(--fica); }
 #titulos button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--linha); color: var(--claro); font-size: 16px; font-weight: 500; }
 #titulos button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fica); }
 #baixar-capa { margin-top: 18px; }
+#papel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 18px; }
+#papel h3 { margin: 22px 0 8px; font-size: 17px; }
+#papel div:last-child > h3:first-child { margin-top: 0; }
+#papel p { font-size: 15px; line-height: 1.4; }
+#escrito { field-sizing: content; min-height: 300px; } /* cresce com o texto: a pessoa lê o post inteiro */
+textarea { display: block; width: 100%; padding: 16px 18px; border: 1px solid var(--linha); border-radius: 14px; background: var(--fundo); color: inherit; font: inherit; line-height: 1.5; resize: vertical; }
+.exemplo { margin: 10px 0; padding: 10px 14px; font-size: 15px; }
+#letras { margin: 10px 0 16px; font-variant-numeric: tabular-nums; }
+#letras.passou { color: var(--sai); }
+.trocas { display: flex; flex-wrap: wrap; gap: 8px; }
+.trocas button { min-height: 44px; padding: 8px 16px; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--linha); color: var(--claro); font-size: 16px; font-weight: 500; line-height: 1.25; text-align: left; }
+.trocas button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fica); }
 #linha { display: block; width: 100%; height: 110px; }
 #resumo { margin-top: 10px; max-width: none; }
 #frases { margin-top: 16px; }
@@ -113,7 +125,7 @@ footer { margin-top: 64px; padding: 24px 0 40px; border-top: 1px solid var(--lin
   #painel { order: -1; }
   #palco { width: min(100%, 300px); margin: 0 auto; }
   main:has(.cheio) #painel { order: 0; }
-  #previa { grid-template-columns: minmax(0, 1fr); }
+  #previa, #papel { grid-template-columns: minmax(0, 1fr); }
   #folha { width: min(100%, 270px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

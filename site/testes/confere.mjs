@@ -1,5 +1,6 @@
 // Confere o cérebro do site com o do Terminal: os mesmos exemplos do teste do robo.py. Rode: node site/testes/confere.mjs
 import assert from "node:assert/strict";
+import { aberturas, escreverPost, hashtags, jeito } from "../post.js";
 import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, titulos, trechosDeFala, vicios, zooms } from "../robo.js";
 import { defeito, escolher, nota, ondeCabe, quebrar } from "../capa.js";
 import { ABAIXA, compor, misturar, volumeDaMusica } from "../musica.js";
@@ -96,4 +97,30 @@ const deitado = ondeCabe({ x: 0.5, y: 0.2, w: 0.2, h: 0.5 }, 1920, 1080);
 assert.ok(deitado.lado === "esquerda" && deitado.x > 0 && deitado.x + deitado.largura < 0.5 * 1920);
 assert.deepEqual(quebrar("ele faz a capa sozinho".split(" "), 2, (s) => s.length), ["ele faz a", "capa sozinho"]);
 assert.deepEqual(titulos(oracoes(fala)), ["Oito em cada dez pessoas erram isso", "Eu perdi tudo num dia só"]); // "E ele faz tudo sozinho" depende da frase de antes
+assert.deepEqual(oracoes("E aqui... e aqui... Quem acha? Ele é o... robô.".split(" ").map((p, i) => [i, i + 0.9, p])).map((f) => f.texto), ["E aqui... e aqui...", "Quem acha?", "Ele é o... robô."]); // a reticência só fecha a frase antes de maiúscula
+
+// o texto do post: só frases que a pessoa falou, a mais forte na frente, e o jeito dela copiado de dois posts
+const dito = (texto) => oracoes(texto.split(" ").map((p, i) => [i, i + 0.9, p]));
+const bolo = dito("Oi, gente, tudo bem? Hoje eu vim falar um pouquinho sobre bolo de pote. Eu comecei em casa, na minha cozinha. Eu joguei fora duzentos reais de recheio porque guardei do jeito errado. Aí, o recheio tem que ir pra geladeira em até duas horas. Assim ele dura cinco dias. Me segue aqui pra mais dicas.");
+const post = escreverPost(bolo);
+assert.ok(post.startsWith("Eu joguei fora duzentos reais de recheio porque guardei do jeito errado."), post);
+assert.ok(!/Oi, gente|vim falar|Aí,/.test(post) && post.includes("O recheio tem que ir pra geladeira em até duas horas. Assim ele dura cinco dias.") && post.includes("Me segue aqui pra mais dicas."), post);
+assert.match(post, /\n\n#bolodepote #recheio[^\n]*$/);
+assert.equal(escreverPost(dito(".")), ""); // vídeo sem fala: o Whisper às vezes devolve só um ponto
+assert.ok(escreverPost(bolo, { curto: true }).length < post.length);
+const nuas = (t) => t.toLowerCase().replace(/[^\p{L}\d ]/gu, " ").split(/\s+/).filter(Boolean), falou = new Set(bolo.flatMap((f) => nuas(f.texto)));
+assert.ok(nuas(post.split("\n\n").slice(0, -1).join(" ")).every((p) => falou.has(p)), "o post tem palavra que ninguém falou");
+const lu = ["Bolo seco nunca mais! 🍰\n\nEu testei três receitas até acertar.\n\nUm beijo, Lu 💛\n\n#confeitaria #bolodepote #boloseco", "Brigadeiro que não açucara 🍫\n\nO segredo está no ponto. Mexa sem parar.\n\nUm beijo, Lu 💛\n\n#confeitaria #bolodepote #brigadeiro"];
+const daLu = escreverPost(bolo, { exemplos: lu });
+assert.ok(/^Eu joguei fora .* errado 🍰\n/.test(daLu) && daLu.includes("para a geladeira") && /\n\nUm beijo, Lu 💛\n\n#confeitaria #bolodepote/.test(daLu), daLu);
+const serie = [10, 9].map((n) => `DIA ${n}/15 do robô editor 🤖\n\nTexto do dia ${n}.\n\nO link está na bio: exemplo.com.br\n\nAmanhã: outra coisa ${n}.`);
+const diaOnze = (extra) => escreverPost(dito(`Vídeo pronto. Capa pronta. E o texto do post? O robô escreveu.${extra} Ele não inventa nada. O link tá na bio. Amanhã, ele faz três Reels.`), { exemplos: serie });
+assert.ok(diaOnze(" Dia 12 do robô editor.").startsWith("DIA 12/15 do robô editor 🤖\n\nVídeo pronto. Capa pronta. E o texto do post? O robô escreveu.\n\n")); // o número que ela falou
+assert.ok(diaOnze("").startsWith("DIA 11/15 ")); // não falou: o seguinte
+assert.ok(diaOnze("").includes("\n\nO link está na bio: exemplo.com.br\n\nAmanhã: ele faz três Reels."), diaOnze(""));
+const eAmanha = dito("Vídeo pronto. Capa pronta. O link tá na bio. E amanhã ele faz três Reels.");
+assert.ok(escreverPost(eAmanha, { exemplos: serie }).endsWith("\n\nAmanhã: ele faz três Reels.") && escreverPost(eAmanha).endsWith("\n\nAmanhã ele faz três Reels."));
+assert.ok(escreverPost(bolo, { curto: true }).length <= post.length && escreverPost([]) === "" && jeito(["", " "]) === null);
+assert.ok(hashtags(dito(Array.from({ length: 30 }, (_, i) => `A palavra${i} da caneta${i} na janela${i}.`).join(" "))).length <= 5);
+assert.deepEqual(aberturas(bolo).map((f) => f.de)[0], bolo[3].de);
 console.log("cérebro do site: ok");

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robô editor</title>
-<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som, põe a música e faz a capa. De graça, e o vídeo não sai do seu computador.">
+<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som, põe a música, faz a capa e escreve o texto do post. De graça, e o vídeo não sai do seu computador.">
 <meta property="og:title" content="Robô editor">
 <meta property="og:description" content="Arraste o vídeo, e o robô edita. De graça, e o vídeo não sai do seu computador.">
 <meta name="theme-color" content="#070B14">
@@ -54,7 +54,8 @@
         <button type="button" id="ouvir" class="leve">Ouvir</button>
         <p>As três são do robô, livres para usar. A sua precisa ser uma que você pode publicar.</p>
       </fieldset>
-      <label><input type="checkbox" name="capa" checked><span>Capa: o melhor quadro, com título <small>Novo. Na 1ª vez, baixa mais 6 MB</small></span></label>
+      <label><input type="checkbox" name="capa" checked><span>Capa: o melhor quadro, com título <small>Na 1ª vez, baixa mais 6 MB</small></span></label>
+      <label><input type="checkbox" name="post" checked><span>Texto do post, com as suas palavras <small>Novo. Vem com as hashtags, pronto para copiar</small></span></label>
       <details>
         <summary>Ajustes</summary>
         <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
@@ -91,6 +92,32 @@
       <div id="titulos" role="group" aria-label="Títulos tirados da sua fala"></div>
       <p>O título fica no pedaço da capa que aparece no seu perfil.</p>
       <button type="button" id="baixar-capa">Baixar a capa</button>
+    </div>
+  </div>
+</section>
+
+<section id="post" hidden>
+  <h2>O texto do post</h2>
+  <p id="sobre-post"></p>
+  <div id="papel">
+    <div>
+      <textarea id="escrito" rows="16" maxlength="2200" aria-label="O texto do post"></textarea>
+      <p id="letras"></p>
+      <button type="button" id="copiar">Copiar o texto</button>
+    </div>
+    <div>
+      <h3>Primeira linha</h3>
+      <div id="aberturas" class="trocas" role="group" aria-label="Frases para a primeira linha"></div>
+      <h3>Tamanho</h3>
+      <div id="tamanhos" class="trocas" role="group" aria-label="Tamanho do texto">
+        <button type="button" data-curto="">Completo</button>
+        <button type="button" data-curto="1">Curto</button>
+      </div>
+      <h3>No seu tom</h3>
+      <p>Cole dois posts seus. Ele copia o que se repete: a primeira linha, o emoji, o tamanho do parágrafo, o fim e as hashtags.</p>
+      <textarea class="exemplo" rows="3" aria-label="Um post seu" placeholder="Um post seu"></textarea>
+      <textarea class="exemplo" rows="3" aria-label="Outro post seu" placeholder="Outro post seu"></textarea>
+      <p>Eles ficam guardados só neste navegador.</p>
     </div>
   </div>
 </section>
