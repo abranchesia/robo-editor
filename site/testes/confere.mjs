@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { aberturas, escreverPost, hashtags, jeito } from "../post.js";
 import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, titulos, trechosDeFala, vicios, zooms } from "../robo.js";
 import { defeito, escolher, nota, ondeCabe, quebrar } from "../capa.js";
+import { acharCortes } from "../cortes.js";
+import { cenas, naHora, principal } from "../enquadra.js";
 import { ABAIXA, compor, misturar, volumeDaMusica } from "../musica.js";
 import { lufs, somDeEstudio } from "../som.js";
 import { buscar } from "../modelo.js";
@@ -108,6 +110,7 @@ assert.ok(!/Oi, gente|vim falar|Aí,/.test(post) && post.includes("O recheio tem
 assert.match(post, /\n\n#bolodepote #recheio[^\n]*$/);
 assert.equal(escreverPost(dito(".")), ""); // vídeo sem fala: o Whisper às vezes devolve só um ponto
 assert.ok(escreverPost(bolo, { curto: true }).length < post.length);
+assert.ok(escreverPost(dito("11 minutos de vídeo, 3 Reels prontos. E não fui eu que escolhi os trechos.")).includes("11 minutos de vídeo")); // depois do número, a letra fica minúscula
 const nuas = (t) => t.toLowerCase().replace(/[^\p{L}\d ]/gu, " ").split(/\s+/).filter(Boolean), falou = new Set(bolo.flatMap((f) => nuas(f.texto)));
 assert.ok(nuas(post.split("\n\n").slice(0, -1).join(" ")).every((p) => falou.has(p)), "o post tem palavra que ninguém falou");
 const lu = ["Bolo seco nunca mais! 🍰\n\nEu testei três receitas até acertar.\n\nUm beijo, Lu 💛\n\n#confeitaria #bolodepote #boloseco", "Brigadeiro que não açucara 🍫\n\nO segredo está no ponto. Mexa sem parar.\n\nUm beijo, Lu 💛\n\n#confeitaria #bolodepote #brigadeiro"];
@@ -123,4 +126,33 @@ assert.ok(escreverPost(eAmanha, { exemplos: serie }).endsWith("\n\nAmanhã: ele 
 assert.ok(escreverPost(bolo, { curto: true }).length <= post.length && escreverPost([]) === "" && jeito(["", " "]) === null);
 assert.ok(hashtags(dito(Array.from({ length: 30 }, (_, i) => `A palavra${i} da caneta${i} na janela${i}.`).join(" "))).length <= 5);
 assert.deepEqual(aberturas(bolo).map((f) => f.de)[0], bolo[3].de);
+// o vídeo longo: os trechos começam numa frase forte, acabam com o assunto e não levam cumprimento, "me segue" nem pedaço um do outro
+const live = [
+  "Oi, gente, tudo bem? Hoje eu vim falar de bolo. Deixa eu ver se o som está bom.",
+  "Eu joguei fora duzentos reais de recheio porque guardei do jeito errado. O recheio estraga fora da geladeira em duas horas. Eu deixei o pote no balcão a tarde toda. Quando fui montar o bolo, o recheio estava azedo. Hoje eu guardo o recheio em pote fechado, na parte de cima da geladeira. Assim ele dura cinco dias.",
+  "Me segue aqui pra mais dicas. O link tá na bio.",
+  "Ninguém precisa de batedeira cara para começar. A minha primeira batedeira custou oitenta reais na feira. Eu bati massa nela por dois anos inteiros. A massa fica igual, só demora um pouco mais. Troque a batedeira quando a encomenda não couber mais nela.",
+  "Bom, obrigada, gente. Até a próxima.",
+];
+let hora = 0;
+const falada = live.flatMap((parte) => [...parte.split(" ").map((p) => [hora, (hora += 0.4) - 0.05, p]), (hora += 2, null)]).filter(Boolean), emVoz = [];
+for (const [a, b] of falada) emVoz.length && a - emVoz.at(-1)[1] < 0.5 ? (emVoz.at(-1)[1] = b) : emVoz.push([a, b]);
+const cortes = acharCortes(falada, emVoz), dizem = cortes.map((c) => falada.slice(c.de, c.ate + 1).map((w) => w[2]).join(" "));
+assert.deepEqual(cortes.map((c) => c.texto).sort(), ["Eu joguei fora duzentos reais de recheio porque guardei do jeito errado.", "Ninguém precisa de batedeira cara para começar."]);
+assert.ok(dizem.every((t) => !/Oi, gente|segue|link|obrigada/.test(t) && /(cinco dias|nela)\.$/.test(t)), dizem.join("\n"));
+assert.ok(cortes.every((c, i) => c.dura >= 15 && c.dura <= 60 && cortes.every((d, k) => k === i || d.ate < c.de || c.ate < d.de)));
+const notaDe = (ps) => acharCortes(ps, emVoz).find((c) => c.texto.startsWith("Ninguém")).nota;
+assert.ok(notaDe(falada.map(([a, b, p]) => [a, b, p === "batedeira" ? "batedeira..." : p])) < notaDe(falada)); // gaguejou na abertura: perde ponto
+assert.deepEqual(acharCortes(frase("Oi, gente."), [[0, 1]]), []); // sem trecho que sirva: lista vazia
+
+// o vídeo deitado em pé: segue um rosto só, sem tremer; com dois do mesmo tamanho, ou nenhum, mostra o quadro inteiro
+const cara = (x, w = 0.1) => ({ x: x - w / 2, w });
+assert.ok(Math.abs(principal([cara(0.3), cara(0.8, 0.05)]) - 0.3) < 1e-9);
+assert.deepEqual([[], [cara(0.3), cara(0.7, 0.09)], [cara(0.5, 0.02)]].map(principal), [null, null, null]);
+const olhadas = [...Array.from({ length: 10 }, (_, i) => [i / 2, 0.3 + (i % 2) * 0.01]), ...Array.from({ length: 6 }, (_, i) => [5 + i / 2, 0.7]), [8, null], ...Array.from({ length: 6 }, (_, i) => [8.5 + i / 2, 0.7]), ...Array.from({ length: 4 }, (_, i) => [11.5 + i / 2, null])];
+const planos = cenas(olhadas);
+assert.deepEqual(planos.map((c) => [c.de, c.passos && c.passos.length]), [[0, 1], [5, 1], [11.5, null]]); // o piscar do detector em 8 s não vira cena
+assert.deepEqual([1, 4.9, 5, 8, 12].map((t) => naHora(planos, t)?.toFixed(1) ?? null), ["0.3", "0.3", "0.7", "0.7", null]);
+const andou = cenas(Array.from({ length: 12 }, (_, i) => [i / 2, i < 6 ? 0.4 : 0.48]));
+assert.ok(andou.length === 1 && naHora(andou, 1) === 0.4 && naHora(andou, 3.3) > 0.41 && naHora(andou, 3.3) < 0.48 && naHora(andou, 5) === 0.48); // ela andou: a imagem vai junto, devagar
 console.log("cérebro do site: ok");

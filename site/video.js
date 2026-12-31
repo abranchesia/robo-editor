@@ -6,6 +6,7 @@ import {
 import { comecos, frases } from "./robo.js";
 
 const TAXA = 48000;
+const BLOCO = 300; // o som de vídeo longo vem de 5 em 5 minutos: uma hora de uma vez só enche a memória
 
 export async function abrir(arquivo) {
   const entrada = new Input({ formats: ALL_FORMATS, source: new BlobSource(arquivo) });
@@ -16,19 +17,29 @@ export async function abrir(arquivo) {
   if (!(await som.canDecode())) throw new Error("Seu navegador não abre o som desse vídeo. Tente no Chrome.");
   const par = (n) => Math.round(n / 2) * 2;
   const { bestGuessFrameRate } = await video.computeFrameRateMetrics();
-  return { video, som, larg: par(await video.getDisplayWidth()), alt: par(await video.getDisplayHeight()), fps: Math.min(60, Math.round(bestGuessFrameRate) || 30) };
+  return { video, som, larg: par(await video.getDisplayWidth()), alt: par(await video.getDisplayHeight()), fps: Math.min(60, Math.round(bestGuessFrameRate) || 30), dura: await som.computeDuration() };
 }
 
-/** O som inteiro num canal só, a 48 kHz, no tempo do vídeo. */
-export async function tirarSom({ som }) {
-  const taxa = await som.getSampleRate(), pedacos = [];
-  for await (const { buffer, timestamp } of new AudioBufferSink(som).buffers()) pedacos.push([buffer, Math.round(timestamp * taxa)]);
-  const audio = new Float32Array(Math.max(...pedacos.map(([b, de]) => de + b.length)));
-  for (const [b, de] of pedacos) for (let c = 0; c < b.numberOfChannels; c++) {
-    const canal = b.getChannelData(c);
-    for (let i = Math.max(0, -de); i < canal.length; i++) audio[de + i] += canal[i] / b.numberOfChannels;
+/** O som num canal só, na `taxa` pedida, entre dois tempos do vídeo. */
+export async function tirarSom({ som }, taxa = TAXA, de = 0, ate = Infinity, aoAndar) {
+  const nativa = await som.getSampleRate(), fim = Math.min(ate, await som.computeDuration()), n = Math.max(1, Math.round((fim - de) / BLOCO)), sink = new AudioBufferSink(som);
+  let saida = null;
+  for (let k = 0; k < n; k++) {
+    // 1 s a mais de cada lado, que sai depois: a troca de taxa não deixa marca na emenda
+    const a = de + k * BLOCO, b = k < n - 1 ? a + BLOCO : fim, ini = k ? a - 1 : a, pedacos = [];
+    for await (const { buffer, timestamp } of sink.buffers(ini, k < n - 1 ? b + 1 : b)) pedacos.push([buffer, Math.round((timestamp - ini) * nativa)]);
+    const audio = new Float32Array(ate < Infinity ? Math.round((b - ini) * nativa) : Math.max(...pedacos.map(([b, de]) => de + b.length)));
+    for (const [b, de] of pedacos) for (let c = 0; c < b.numberOfChannels; c++) {
+      const canal = b.getChannelData(c);
+      for (let i = Math.max(0, -de); i < canal.length && de + i < audio.length; i++) audio[de + i] += canal[i] / b.numberOfChannels;
+    }
+    const parte = await mudarTaxa(await mudarTaxa(audio, nativa, TAXA), TAXA, taxa);
+    aoAndar?.((k + 1) / n);
+    if (n === 1) return parte;
+    saida ??= new Float32Array(Math.ceil((fim - de) * taxa));
+    saida.set(parte.subarray(k ? taxa : 0, Math.min(parte.length, (k ? taxa : 0) + saida.length - k * BLOCO * taxa, k < n - 1 ? (BLOCO + (k ? 1 : 0)) * taxa : Infinity)), k * BLOCO * taxa);
   }
-  return mudarTaxa(audio, taxa, TAXA);
+  return saida;
 }
 
 export async function mudarTaxa(audio, de, para) {
@@ -103,8 +114,25 @@ async function desenharLegenda(palavras, larg, cor) {
   return { eventos, alt };
 }
 
+/** Põe um quadro na tela. No Reel tirado de vídeo deitado, `recorte` diz onde está o rosto naquela hora (de 0 a 1), e só o pedaço em
+ *  volta dele entra; sem um rosto só (null), o quadro vai inteiro, com o fundo borrado. */
+export function pintar(ctx, quadro, { recorte }, t, x, y, w, h) {
+  if (!recorte) return quadro.draw(ctx, x, y, w, h);
+  const { displayWidth: L, displayHeight: A } = quadro, meio = recorte(t), larg = Math.min(L, (A * w) / h), pedaco = (m) => [Math.max(0, Math.min(L - larg, m * L - larg / 2)), 0, larg, A];
+  if (meio !== null) return quadro.draw(ctx, ...pedaco(meio), x, y, w, h);
+  borrao ??= new OffscreenCanvas(54, 96).getContext("2d");
+  borrao.filter = "blur(4px) brightness(0.55)";
+  quadro.draw(borrao, ...pedaco(0.5), -6, -6, 66, 108); // sobra nas bordas: o borrado não clareia o canto
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(borrao.canvas, x, y, w, h);
+  const alt = (w * A) / L;
+  quadro.draw(ctx, x, y + (h - alt) * 0.42, w, alt);
+}
+let borrao = null;
+
 /** Monta o vídeo e devolve um Blob .mp4. `tela` é o canvas da página: dá para ver o robô trabalhando. */
-export async function montar({ video, larg, alt, fps }, { canais, fala, escalas, palavras, cor, altura, foco, tela, aoAndar }) {
+export async function montar(midia, { canais, fala, escalas, palavras, cor, altura, foco, tela, aoAndar }) {
+  const { video, larg, alt, fps, desde = 0 } = midia; // desde: onde o Reel começa no vídeo longo
   tela.width = larg;
   tela.height = alt;
   const ctx = tela.getContext("2d", { alpha: false }), total = fala.reduce((t, [a, b]) => t + b - a, 0), quadros = Math.round(total * fps);
@@ -122,14 +150,14 @@ export async function montar({ video, larg, alt, fps }, { canais, fala, escalas,
     const t = n / fps, i = Math.max(0, comeco.findLastIndex((c) => c <= t + 1e-6));
     return [i, Math.min(fala[i][0] + t - comeco[i], fala[i][1] - 0.001)];
   };
-  const tempos = function* () { for (let n = 0; n < quadros; n++) yield onde(n)[1]; };
+  const tempos = function* () { for (let n = 0; n < quadros; n++) yield desde + onde(n)[1]; };
 
   const gravarImagem = async () => {
     let n = 0, ev = 0, ultimo = null;
     for await (const quadro of new VideoSampleSink(video).samplesAtTimestamps(tempos())) {
       if (quadro) { ultimo?.close(); ultimo = quadro; }
-      const e = escalas[onde(n)[0]], w = larg * e, h = alt * e;
-      ultimo?.draw(ctx, -(w - larg) / 2, (-(h - alt) * foco) / 100, w, h);
+      const [i, t] = onde(n), w = larg * escalas[i], h = alt * escalas[i];
+      if (ultimo) pintar(ctx, ultimo, midia, t, -(w - larg) / 2, (-(h - alt) * foco) / 100, w, h);
       while (legenda && legenda.eventos[ev + 1]?.[0] <= n / fps + 1e-6) ev++;
       const img = legenda?.eventos[ev][1];
       if (img) ctx.drawImage(img, 0, Math.round((alt * altura) / 100 - legenda.alt / 2));

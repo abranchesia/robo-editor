@@ -18,6 +18,7 @@ Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar
 - **Quer deixar uma pausa?** O robô corta todas, e os tempos cortados aparecem no meio do texto. Clique num deles, e a pausa fica: é nela que a música sobe.
 - **Quer uma capa?** Ela sai junto com o vídeo: o robô escolhe os 3 melhores quadros, põe um título tirado da sua fala, e você troca o que quiser e baixa a imagem. Na primeira vez, baixa mais uns 6 MB.
 - **Quer o texto do post?** Ele sai junto, com as frases que você falou e as hashtags. Você troca a primeira linha, muda o que quiser e copia. Se colar dois posts antigos, ele segue o seu jeito.
+- **Tem uma live, uma aula ou um podcast?** Solte o vídeo inteiro. De 3 minutos em diante, o robô acha os 3 melhores trechos e devolve 3 Reels, cada um com a legenda, a capa e o texto do post. Vídeo deitado sai em pé. Não gostou de um? Troque por outro trecho com um clique. Quer o vídeo inteiro? Desligue a opção "Vídeo longo vira 3 Reels" antes de editar.
 - **No celular ele não edita:** a página só manda o link para você abrir no computador.
 
 O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
@@ -39,6 +40,7 @@ O site conta as visitas, a cidade aproximada, os botões clicados e os erros ([`
 | 9 | Música: abaixa sozinha quando você fala e sobe na pausa (só no site) |
 | 10 | Capa: acha os melhores quadros do vídeo e escreve o título sem tapar o rosto (só no site) |
 | 11 | Texto do post: junta as suas frases, com as hashtags, no jeito dos seus posts (só no site) |
+| 12 | Vídeo longo vira 3 Reels: acha os melhores trechos, edita cada um e põe em pé o vídeo deitado (só no site) |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -81,6 +83,18 @@ O MediaPipe roda no seu navegador, e a imagem não sai do computador. A versão 
 5. Se você colar dois posts seus, copia o que se repete neles: a primeira linha (e anda o número do episódio), o emoji, o tamanho do parágrafo, as linhas do fim e as hashtags. Eles ficam guardados só no seu navegador.
 
 Aqui não tem IA escrevendo. Testamos um modelo pequeno, que cabe no navegador: ele repetiu frases e inventou coisas que ninguém disse. Por isso o robô só usa o que você falou. Se a legenda tiver uma palavra errada, o post sai com ela: corrija na legenda e edite de novo, ou mude direto no texto.
+
+## Como ele acha os 3 Reels
+
+1. Escuta o vídeo inteiro e separa a fala em frases. Num Mac com chip M, leva uns 10 minutos para cada hora de vídeo. Deixe a página aberta: se o computador dormir no meio, ele continua de onde parou.
+2. Procura onde um trecho pode começar: uma frase que se entende sozinha e chama atenção (número, negação, pergunta, promessa).
+3. Procura onde ele pode acabar: no fim de uma frase, de preferência quando o assunto muda ou você faz uma pausa. Cada trecho tem de 15 segundos a 1 minuto de fala.
+4. Dá nota a cada trecho. Cumprimento, "me segue", "olha esse slide", abertura gaguejada e assunto que muda no meio tiram pontos. Os 3 melhores viram Reels, e os outros ficam numa lista, para você trocar.
+5. Edita cada um como um vídeo separado, com as opções que você ligou.
+
+Se o vídeo é deitado, ele acha o rosto em cada cena e recorta em volta dele. Com duas pessoas na tela, ou nenhuma, mostra a imagem inteira, com o fundo borrado.
+
+A escolha é por regra, sem IA: ele olha as palavras, não o sentido. Às vezes um trecho começa um pouco antes ou depois do ideal. Por isso dá para trocar. O som do vídeo inteiro fica na memória do navegador: testamos com vídeos de até 1 h 15 min.
 
 ## Como usar no Terminal
 

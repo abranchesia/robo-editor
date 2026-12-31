@@ -234,8 +234,8 @@ export function oracoes(palavras) {
 }
 
 // Não serve de gancho: cumprimento, apresentação, pedido de seguir… e a frase que só faz sentido depois da anterior.
-const FORA = /^(oi|olá|fala|e aí|bom dia|boa tarde|boa noite|gente|pessoal|sejam|bem-vind\p{L}+|meu nome|aqui é|eu sou|hoje eu (vim|quero|vou)|o tema|dia \S+ do)(?!\p{L})|(?<!\p{L})(segue|link|bio|like|curt[ae]|compartilha|inscreve|comenta aqui|manda pra)(?!\p{L})|(?<!\p{L})dia \d+(?!\d)/iu;
-const PRESA = /^(aí|e|mas|então|isso|assim|bom|depois|agora|que|ele|ela|o que|como)(?!\p{L})|(?<!\p{L})(isso|isto|ess[ae]|est[ae]) aqui[.?!]*$/iu;
+export const FORA = /^(oi|olá|fala|e aí|bom dia|boa tarde|boa noite|gente|pessoal|sejam|bem-vind\p{L}+|meu nome|aqui é|eu sou|hoje eu (vim|quero|vou)|o tema|dia \S+ do)(?!\p{L})|(?<!\p{L})(segue|link|bio|like|curt[ae]|compartilha|inscreve|comenta aqui|manda pra)(?!\p{L})|(?<!\p{L})dia \d+(?!\d)/iu;
+export const PRESA = /^(aí|e|mas|então|isso|assim|bom|depois|agora|que|ele|ela|o que|como)(?!\p{L})|(?<!\p{L})(isso|isto|ess[ae]|est[ae]) aqui[.?!]*$/iu;
 
 const SOLTA = /(?<!\p{L})(o|a|os|as|um|uma|de|do|da|dos|das|em|no|na|e|ou|que|com|para|pra|por|se|mas|ele|ela|quando|porque|assim)$|^(ou|para|pra|com|de|do|da|no|na|quando|porque|se|por|em|né|tipo|até|também)(?!\p{L})/iu; // pedaço que não fecha a ideia
 /** As frases que podem abrir o vídeo: de 4 a 22 palavras e que se entendem sozinhas. */

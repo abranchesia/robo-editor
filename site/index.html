@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robô editor</title>
-<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som, põe a música, faz a capa e escreve o texto do post. De graça, e o vídeo não sai do seu computador.">
+<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som, põe a música, faz a capa, escreve o texto do post e tira 3 Reels de um vídeo longo. De graça, e o vídeo não sai do seu computador.">
 <meta property="og:title" content="Robô editor">
 <meta property="og:description" content="Arraste o vídeo, e o robô edita. De graça, e o vídeo não sai do seu computador.">
 <meta name="theme-color" content="#070B14">
@@ -21,12 +21,15 @@
 </header>
 
 <main>
+  <div>
   <label id="palco" for="arquivo">
     <input id="arquivo" type="file" accept="video/*,.mov,.mp4,.m4v">
     <span id="convite"><strong>Arraste o vídeo para cá</strong>ou clique para escolher</span>
     <canvas id="tela" hidden></canvas>
     <video id="video" controls playsinline hidden></video>
   </label>
+  <div id="abas" role="group" aria-label="Os Reels que ele tirou do vídeo longo" hidden></div>
+  </div>
 
   <section id="painel">
     <h1>Solte o vídeo bruto. O&nbsp;robô devolve ele editado.</h1>
@@ -55,7 +58,8 @@
         <p>As três são do robô, livres para usar. A sua precisa ser uma que você pode publicar.</p>
       </fieldset>
       <label><input type="checkbox" name="capa" checked><span>Capa: o melhor quadro, com título <small>Na 1ª vez, baixa mais 6 MB</small></span></label>
-      <label><input type="checkbox" name="post" checked><span>Texto do post, com as suas palavras <small>Novo. Vem com as hashtags, pronto para copiar</small></span></label>
+      <label><input type="checkbox" name="post" checked><span>Texto do post, com as suas palavras <small>Vem com as hashtags, pronto para copiar</small></span></label>
+      <label><input type="checkbox" name="cortes" checked><span>Vídeo longo vira 3 Reels <small>Novo. De 3 minutos em diante, ele acha os melhores trechos</small></span></label>
       <details>
         <summary>Ajustes</summary>
         <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
@@ -74,6 +78,17 @@
     <div id="andamento" role="status" aria-live="polite"><span id="fase"></span><progress id="barra" max="1" value="0" hidden></progress></div>
   </section>
 </main>
+
+<section id="reels" hidden>
+  <h2>Do vídeo longo</h2>
+  <p id="sobre-reels"></p>
+  <canvas id="longa" role="img" aria-label="Linha do tempo do vídeo longo: em ciano, os trechos que viraram Reels"></canvas>
+  <details id="outros">
+    <summary>Outros trechos que ele achou</summary>
+    <p>Clique num deles, e ele entra no lugar do Reel que está aberto.</p>
+    <div id="lista"></div>
+  </details>
+</section>
 
 <section id="tempo" hidden>
   <canvas id="linha" role="img" aria-label="Linha do tempo do vídeo: em ciano o que fica, em laranja o que sai, em amarelo o gancho, em verde o volume da música"></canvas>

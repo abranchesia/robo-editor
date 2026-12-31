@@ -1,6 +1,7 @@
 // A capa: olha os quadros do vídeo, tira os de olho fechado, boca torta ou borrados, escolhe os melhores e põe o título.
 // Quem acha o rosto é o MediaPipe, aqui no navegador. A versão é presa de propósito: as mais novas mandam estatísticas de uso para o Google.
 import { VideoSampleSink } from "./lib/mediabunny.min.mjs";
+import { pintar } from "./video.js";
 
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
 const MODELO = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -8,7 +9,9 @@ const LADO = 640; // a largura em que ele olha cada quadro
 const QUADROS = 160; // quantos ele olha, no máximo
 
 let olheiro = null;
-async function abrirOlheiro() {
+/** O MediaPipe, aberto uma vez só. Se falhar (sem internet), a próxima chamada tenta de novo. */
+export const abrirOlheiro = () => (olheiro ??= carregarOlheiro().catch((e) => ((olheiro = null), Promise.reject(e))));
+async function carregarOlheiro() {
   const { FaceLandmarker, FilesetResolver } = await import(`${MP}/vision_bundle.mjs`);
   const arquivos = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
   const abrir = (delegate) => FaceLandmarker.createFromOptions(arquivos, { baseOptions: { modelAssetPath: MODELO, delegate }, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true, numFaces: 1 });
@@ -74,15 +77,14 @@ export function escolher(quadros, quantos = 3) {
 }
 
 /** Olha até 160 quadros do vídeo bruto (sem legenda por cima) e devolve os melhores, cada um com a imagem inteira. */
-export async function acharQuadros({ video, larg, alt }, total, aoAndar) {
-  olheiro ??= abrirOlheiro().catch((e) => ((olheiro = null), Promise.reject(e)));
-  const rostos = await olheiro, passo = Math.max(0.2, total / QUADROS), tempos = Array.from({ length: Math.floor((total - 0.2) / passo) }, (_, i) => 0.1 + i * passo);
+export async function acharQuadros(midia, total, aoAndar) {
+  const { video, larg, alt, desde = 0 } = midia, rostos = await abrirOlheiro(), passo = Math.max(0.2, total / QUADROS), tempos = Array.from({ length: Math.floor((total - 0.2) / passo) }, (_, i) => 0.1 + i * passo);
   const sink = new VideoSampleSink(video), ctx = new OffscreenCanvas(LADO, Math.round((LADO * alt) / larg)).getContext("2d", { willReadFrequently: true }), quadros = [];
   let i = 0;
-  for await (const s of sink.samplesAtTimestamps(tempos)) {
+  for await (const s of sink.samplesAtTimestamps(tempos.map((t) => t + desde))) {
     const t = tempos[i++];
     if (!s) continue;
-    s.draw(ctx, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    pintar(ctx, s, midia, t, 0, 0, ctx.canvas.width, ctx.canvas.height);
     s.close();
     const q = medir(ctx, rostos.detect(ctx.canvas));
     quadros.push({ t, ...q, ...(q.rosto ? {} : foco(ctx, { x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height })) });
@@ -91,8 +93,8 @@ export async function acharQuadros({ video, larg, alt }, total, aoAndar) {
   }
   const achado = escolher(quadros);
   for (const q of achado.melhores) {
-    const s = await sink.getSample(q.t), c = new OffscreenCanvas(larg, alt).getContext("2d");
-    s.draw(c, 0, 0, larg, alt);
+    const s = await sink.getSample(q.t + desde), c = new OffscreenCanvas(larg, alt).getContext("2d");
+    pintar(c, s, midia, q.t, 0, 0, larg, alt);
     s.close();
     q.imagem = c.canvas;
   }

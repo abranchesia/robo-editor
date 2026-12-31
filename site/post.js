@@ -13,7 +13,7 @@ const DIA = re(`${ini}(dia|episódio|parte|aula) (\\d+)`), DIAS = re(`(dia|epis�
 const MOSTRA = re(`^(olha|olhe|vê|veja|ouve|ouça|escuta|escute|repara|põe o fone)${fim}|${ini}(iss?t?o|ess[ae]|est[ae]|ess[ae] \\S+|est[ae] \\S+) aqui${fim}|aqui do meu lado|^agora, |vim falar|(muita gente|vocês) (me )?(pergunta|mand|tem dúvida)|mais um vídeo|qualquer dúvida`);
 const PRESA = re(`^(aí|e|ou|mas|então|isso|isto|assim|depois|que|ele|ela|eles|elas|o que|como|esse|essa|também|quem)${fim}|^aqui, |${ini}(ele|ela|dele|dela|nele|nela)[.!?]$`);
 const palavras = (t) => t.split(/\s+/).filter(Boolean);
-const maiuscula = (t) => t.replace(/^\P{L}*\p{L}/u, (l) => l.toUpperCase());
+const maiuscula = (t) => t.replace(/^[^\p{L}\d]*\p{L}/u, (l) => l.toUpperCase()); // "11 minutos" fica como está
 
 /** Junta cada frase com as que só se entendem depois dela: a resposta da pergunta, o "e", o "ele", o pedaço curto. */
 function blocos(frases) {

@@ -46,7 +46,7 @@ onmessage = async ({ data: { audio, fala } }) => {
     let palavras = [];
     const pedacos = janelas(fala);
     for (const [k, [de, ate]] of pedacos.entries()) {
-      postMessage({ tipo: "ouvindo", feito: k, total: pedacos.length });
+      postMessage({ tipo: "ouvindo", feito: k, total: pedacos.length, de });
       // fica só o que cai na fala: no silêncio, o Whisper às vezes "ouve" um "tchau" que ninguém disse
       palavras.push(...(await ouvir(audio, de, ate, true)).filter(([a, b]) => trechoDaPalavra(a, b, fala) >= 0));
       postMessage({ tipo: "texto", palavras });

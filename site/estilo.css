@@ -63,7 +63,18 @@ progress::-webkit-progress-bar { background: var(--linha); }
 progress::-webkit-progress-value { background: var(--fica); }
 progress::-moz-progress-bar { background: var(--fica); }
 
-#tempo, #capa, #post, #ganchos, #texto { margin-top: 40px; }
+#abas { display: grid; gap: 8px; margin-top: 16px; }
+#abas button { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 2px 12px; width: 100%; min-height: 64px; padding: 12px 14px; border-radius: 14px; background: var(--fundo); color: var(--claro); font-size: 16px; font-weight: 500; line-height: 1.25; text-align: left; }
+#abas button:hover { background: var(--linha); }
+#abas button:disabled { opacity: 0.55; }
+#abas button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fica); opacity: 1; }
+#abas b { grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--linha); font-size: 17px; }
+#abas button[aria-pressed="true"] b { background: var(--fica); color: var(--noite); }
+#abas span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#abas time { color: var(--cinza); font-size: 14px; font-variant-numeric: tabular-nums; }
+#longa { display: block; width: 100%; height: 120px; margin-top: 16px; }
+
+#reels, #tempo, #capa, #post, #ganchos, #texto { margin-top: 40px; }
 #previa { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 18px; }
 #folha { display: block; width: 100%; border-radius: 16px; }
 #quadros { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 12px; }
@@ -92,10 +103,10 @@ textarea { display: block; width: 100%; padding: 16px 18px; border: 1px solid va
 #linha { display: block; width: 100%; height: 110px; }
 #resumo { margin-top: 10px; max-width: none; }
 #frases { margin-top: 16px; }
-#frases button { display: flex; gap: 16px; width: 100%; min-height: 52px; margin-top: 8px; padding: 12px 18px; background: var(--fundo); color: var(--claro); font-weight: 500; line-height: 1.35; text-align: left; }
-#frases button:hover { background: var(--linha); }
+#frases button, #lista button { display: flex; gap: 16px; width: 100%; min-height: 52px; margin-top: 8px; padding: 12px 18px; background: var(--fundo); color: var(--claro); font-weight: 500; line-height: 1.35; text-align: left; }
+#frases button:hover, #lista button:hover { background: var(--linha); }
 #frases button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gancho); }
-#frases time { flex: none; color: var(--gancho); font-variant-numeric: tabular-nums; }
+#frases time, #lista time { flex: none; color: var(--gancho); font-variant-numeric: tabular-nums; }
 #palavras { margin-top: 18px; line-height: 2; font-size: 19px; }
 #palavras button { display: inline; min-height: 0; padding: 3px 5px; border-radius: 6px; background: none; color: var(--claro); font: inherit; font-weight: 500; }
 #palavras button:hover, #palavras button.aberta { background: var(--linha); }
