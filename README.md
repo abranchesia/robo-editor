@@ -19,6 +19,7 @@ Abra no computador, pelo Chrome ou pelo Edge. Arraste o vídeo, clique em Editar
 - **Quer uma capa?** Ela sai junto com o vídeo: o robô escolhe os 3 melhores quadros, põe um título tirado da sua fala, e você troca o que quiser e baixa a imagem. Na primeira vez, baixa mais uns 6 MB.
 - **Quer o texto do post?** Ele sai junto, com as frases que você falou e as hashtags. Você troca a primeira linha, muda o que quiser e copia. Se colar dois posts antigos, ele segue o seu jeito.
 - **Tem uma live, uma aula ou um podcast?** Solte o vídeo inteiro. De 3 minutos em diante, o robô acha os 3 melhores trechos e devolve 3 Reels, cada um com a legenda, a capa e o texto do post. Vídeo deitado sai em pé. Não gostou de um? Troque por outro trecho com um clique. Quer o vídeo inteiro? Desligue a opção "Vídeo longo vira 3 Reels" antes de editar.
+- **Emoji na legenda:** o robô põe um emoji na palavra certa, sem exagero. Não gostou? Clique na palavra e escolha outro, digite o seu ou fique sem. Quer sem nenhum? Desligue a opção "Emoji na legenda".
 - **No celular ele não edita:** a página só manda o link para você abrir no computador.
 
 O código do site está em [`site/`](site/). Quer mexer nele? Rode `python3 -m http.server -d site` e abra `http://localhost:8000`.
@@ -41,6 +42,7 @@ O site conta as visitas, a cidade aproximada, os botões clicados e os erros ([`
 | 10 | Capa: acha os melhores quadros do vídeo e escreve o título sem tapar o rosto (só no site) |
 | 11 | Texto do post: junta as suas frases, com as hashtags, no jeito dos seus posts (só no site) |
 | 12 | Vídeo longo vira 3 Reels: acha os melhores trechos, edita cada um e põe em pé o vídeo deitado (só no site) |
+| 13 | Emoji na legenda: entra na palavra certa, e a troca é com um clique (só no site) |
 
 Cada dia tem uma tag aqui no GitHub (`dia-01`, `dia-02`…). Chegou no meio da série? Veja o código como estava naquele dia com `git checkout dia-01`.
 
@@ -95,6 +97,15 @@ Aqui não tem IA escrevendo. Testamos um modelo pequeno, que cabe no navegador: 
 Se o vídeo é deitado, ele acha o rosto em cada cena e recorta em volta dele. Com duas pessoas na tela, ou nenhuma, mostra a imagem inteira, com o fundo borrado.
 
 A escolha é por regra, sem IA: ele olha as palavras, não o sentido. Às vezes um trecho começa um pouco antes ou depois do ideal. Por isso dá para trocar. O som do vídeo inteiro fica na memória do navegador: testamos com vídeos de até 1 h 15 min.
+
+## Como ele escolhe o emoji
+
+1. Tem uma lista de umas 700 palavras e expressões, cada uma com o seu emoji. "Ao mesmo tempo" não ganha relógio, e "todo mundo" não ganha planeta.
+2. Põe no máximo um a cada 3 segundos, e o mesmo só volta depois de 20. Quando duas palavras disputam, ganha a que aparece menos no vídeo.
+3. Em assunto triste, como morte, doença grave ou violência, ele não põe nenhum, nem nas frases em volta. "Não é amor" também fica sem coração.
+4. O emoji entra no fim da linha, na hora em que a palavra é dita, e empurra o texto para o lado.
+
+A escolha é por regra, sem IA e sem baixar nada. O desenho é o do seu computador: no Mac sai o da Apple, e no Windows, o da Microsoft.
 
 ## Como usar no Terminal
 

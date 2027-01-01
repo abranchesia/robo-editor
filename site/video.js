@@ -67,7 +67,11 @@ export function cortarSom(audio, fala) {
   return saida;
 }
 
-/** A legenda: uma imagem para cada palavra acesa e a hora em que cada uma entra ([tempo, imagem ou null]). */
+const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const PULO = 0.28; // segundos que o emoji leva para entrar
+
+/** A legenda: uma imagem para cada palavra acesa e a hora em que cada uma entra ([tempo, imagem ou null]).
+ *  A palavra com emoji (na 4ª casa) põe ele no fim da linha: `emojis` diz de quando a quando, a imagem e o meio dele. */
 async function desenharLegenda(palavras, larg, cor) {
   const tam = Math.round(larg * 0.075), borda = Math.max(2, Math.round(tam * 0.09)), alt = Math.round(tam * 2.4);
   await document.fonts.load(`800 ${tam}px Poppins`);
@@ -81,6 +85,12 @@ async function desenharLegenda(palavras, larg, cor) {
   const regua = nova(), espaco = regua.measureText(" ").width, meio = alt / 2 + tam * 0.35;
   const texto = (p) => p.replace(/^[,.;:"'“”…]+|[,.;:"'“”…]+$/g, "").toUpperCase();
   const largura = (b) => b.reduce((t, w) => t + regua.measureText(texto(w[2])).width, espaco * (b.length - 1));
+  const lado = Math.round(tam * 1.8), ocupa = tam * 1.2, vao = espaco * 0.8, figura = (e) => { // o emoji, com a mesma sombra das letras
+    const c = new OffscreenCanvas(lado, lado).getContext("2d");
+    Object.assign(c, { font: `${Math.round(tam * 1.2)}px ${EMOJI}`, textAlign: "center", textBaseline: "middle", shadowColor: "#000000b3", shadowBlur: tam * 0.14, shadowOffsetY: borda });
+    c.fillText(e, lado / 2, lado / 2 + tam * 0.08);
+    return c.canvas;
+  };
   const desenhar = (bloco, acesa) => {
     const letras = nova(), sombra = nova(), junto = nova();
     let x = (larg - largura(bloco)) / 2;
@@ -101,7 +111,8 @@ async function desenharLegenda(palavras, larg, cor) {
     junto.drawImage(letras.canvas, 0, 0);
     return junto.canvas;
   };
-  const blocos = frases(palavras, (b) => largura(b) <= larg * 0.78), eventos = [[0, null]];
+  const cabe = (b) => largura(b) + (b.some((w) => w[3]) ? ocupa + vao : 0) <= larg * 0.78;
+  const blocos = frases(palavras, cabe), eventos = [[0, null]], emojis = [];
   const marca = (t, img) => {
     if (t < eventos.at(-1)[0] + 0.05) eventos.at(-1)[1] = img; // perto demais da anterior: fica só a mais nova
     else eventos.push([t, img]);
@@ -109,9 +120,24 @@ async function desenharLegenda(palavras, larg, cor) {
   blocos.forEach((bloco, k) => {
     bloco.forEach((w, i) => marca(w[0], desenhar(bloco, i)));
     const fim = bloco.at(-1)[1] + 0.3, prox = blocos[k + 1]?.[0][0];
-    if (prox === undefined || prox - fim > 0.5) marca(fim, null); // pausa longa: a legenda some até a próxima fala
+    const some = prox === undefined || prox - fim > 0.5; // pausa longa: a legenda some até a próxima fala
+    if (some) marca(fim, null);
+    const com = bloco.find((w) => w[3]);
+    if (com) emojis.push({ de: com[0], ate: some ? fim : prox, imagem: figura(com[3]), x: (larg + largura(bloco) + vao) / 2, anda: (ocupa + vao) / 2 });
   });
-  return { eventos, alt };
+  return { eventos, emojis, alt, lado };
+}
+
+/** Põe a legenda na tela. O emoji entra num pulo, junto com a palavra dele, e empurra o texto para o lado. */
+function legendar(ctx, { eventos, emojis, alt, lado }, ev, t, y) {
+  const img = eventos[ev][1];
+  if (!img) return;
+  const e = emojis.find((e) => e.de <= t + 1e-6 && t < e.ate - 1e-6), p = e ? Math.min(1, (t - e.de + 1 / 60) / PULO) : 0;
+  const anda = e ? e.anda * (1 - (1 - p) ** 3) : 0;
+  ctx.drawImage(img, -Math.round(anda), y);
+  if (!e) return;
+  const tam = lado * (1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2); // passa um pouco do tamanho e volta
+  ctx.drawImage(e.imagem, e.x + e.anda - anda - tam / 2, y + (alt - tam) / 2, tam, tam);
 }
 
 /** Põe um quadro na tela. No Reel tirado de vídeo deitado, `recorte` diz onde está o rosto naquela hora (de 0 a 1), e só o pedaço em
@@ -143,6 +169,9 @@ export async function montar(midia, { canais, fala, escalas, palavras, cor, altu
   const som = new AudioBufferSource({ codec: codSom, quality: new Quality({ bitrate: 192000 }) });
   saida.addVideoTrack(imagem, { frameRate: fps });
   saida.addAudioTrack(som);
+  // o 1º quadro do canvas às vezes sai em outro formato, e o vídeo inteiro ficava marcado com a faixa de cor errada (o branco virava cinza): esse vai fora
+  ctx.fillRect(0, 0, larg, alt);
+  new VideoFrame(tela, { timestamp: 0 }).close();
   await saida.start();
 
   const legenda = palavras.length ? await desenharLegenda(palavras, larg, cor) : null, comeco = comecos(fala);
@@ -159,8 +188,7 @@ export async function montar(midia, { canais, fala, escalas, palavras, cor, altu
       const [i, t] = onde(n), w = larg * escalas[i], h = alt * escalas[i];
       if (ultimo) pintar(ctx, ultimo, midia, t, -(w - larg) / 2, (-(h - alt) * foco) / 100, w, h);
       while (legenda && legenda.eventos[ev + 1]?.[0] <= n / fps + 1e-6) ev++;
-      const img = legenda?.eventos[ev][1];
-      if (img) ctx.drawImage(img, 0, Math.round((alt * altura) / 100 - legenda.alt / 2));
+      if (legenda) legendar(ctx, legenda, ev, n / fps, Math.round((alt * altura) / 100 - legenda.alt / 2));
       await imagem.add(n / fps, 1 / fps);
       if (++n % 10 === 0) aoAndar(n / quadros);
     }

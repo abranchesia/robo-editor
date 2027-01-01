@@ -167,21 +167,21 @@ export function comecos(fala) {
 /** Leva cada palavra do tempo do bruto para o do vídeo cortado. A que caiu num corte sai. */
 export function paraOEditado(palavras, fala) {
   const comeco = comecos(fala);
-  return palavras.flatMap(([ini, fim, texto]) => {
+  return palavras.flatMap(([ini, fim, ...resto]) => {
     const i = trechoDaPalavra(ini, fim, fala);
     if (i < 0) return [];
     const [a, b] = fala[i];
-    return [[comeco[i] + Math.max(ini, a) - a, comeco[i] + Math.min(fim, b) - a, texto]];
+    return [[comeco[i] + Math.max(ini, a) - a, comeco[i] + Math.min(fim, b) - a, ...resto]];
   });
 }
 
 /** Junta as palavras em blocos de até 3, que cabem numa linha. Pontuação e pausa abrem bloco novo. */
 export function frases(palavras, cabe) {
   const juntas = [], blocos = [];
-  for (const [a, b, p] of palavras) {
+  for (const [a, b, p, ...resto] of palavras) {
     const ult = juntas.at(-1); // o Whisper separa "abranches" e ".ia": aqui elas se juntam de novo
-    if (ult && p.startsWith(".") && p.length > 1) juntas[juntas.length - 1] = [ult[0], b, ult[2] + p];
-    else juntas.push([a, b, p]);
+    if (ult && p.startsWith(".") && p.length > 1) juntas[juntas.length - 1] = [ult[0], b, ult[2] + p, ...ult.slice(3)];
+    else juntas.push([a, b, p, ...resto]);
   }
   for (const w of juntas) {
     const bloco = blocos.at(-1), ult = bloco?.at(-1), fim = ult?.[2].at(-1);

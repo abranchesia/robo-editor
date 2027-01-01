@@ -1,7 +1,8 @@
-// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js), a montagem (video.js), a capa (capa.js), o texto do post (post.js) e os Reels de um vídeo longo (cortes.js e enquadra.js).
+// A página: recebe o vídeo, chama o ouvido (ouvido.js), o cérebro (robo.js), o som (som.js), a IA do gancho (gancho.js), a música (musica.js), a montagem (video.js), a capa (capa.js), o texto do post (post.js), o emoji da legenda (emoji.js) e os Reels de um vídeo longo (cortes.js e enquadra.js).
 import * as robo from "./robo.js";
 import { acharQuadros, pintarCapa } from "./capa.js";
 import { acharCortes, LONGO } from "./cortes.js";
+import { acharEmojis, sugerir } from "./emoji.js";
 import { enquadrar } from "./enquadra.js";
 import { ABAIXA, compor, misturar } from "./musica.js";
 import { aberturas, escreverPost } from "./post.js";
@@ -189,8 +190,12 @@ function marcar(palavras) {
   const nuas = palavras.map(([a, b, p]) => [a, b, robo.semColchetes(p)]);
   const muletas = robo.vicios(nuas), voltas = robo.repetidas(nuas, new Set(muletas));
   const saem = new Set([...(opcoes.vicios.checked ? muletas : []), ...(opcoes.repetidas.checked ? voltas : [])]);
-  return palavras.map((w, i) => (w[3] ? w : [w[0], w[1], saem.has(i) ? `[${nuas[i][2]}]` : nuas[i][2]]));
+  return palavras.map((w, i) => (w[3] ? w : [w[0], w[1], saem.has(i) ? `[${nuas[i][2]}]` : nuas[i][2], w[3], w[4]]));
 }
+
+/** O emoji de cada palavra, ou nada com a opção desligada. O que a pessoa escolheu fica na 5ª casa da palavra. */
+const comEmoji = () => opcoes.emoji.checked && opcoes.legenda.checked;
+const emojis = (palavras = atual.palavras) => (comEmoji() ? acharEmojis(palavras) : []);
 
 async function editar() {
   if (!atual || ocupado) return;
@@ -269,9 +274,10 @@ async function editarUm() {
   if (atual.deitado && !midia.recorte) midia.recorte = await acharRecorte();
 
   mostrar("tela");
-  const naTela = (palavras, trechos, desde = 0) => robo.paraOEditado(palavras.filter((w) => !robo.cortada(w[2])), trechos).map(([a, b, p]) => [a + desde, b + desde, p]);
-  const legenda = opcoes.legenda.checked ? naTela(atual.palavras, fala, soma(abre)) : [];
-  const noGancho = legenda.length && abre.length ? naTela(atual.palavras.slice(frase.de, frase.ate + 1), abre) : [];
+  const naTela = (palavras, trechos, desde = 0) => robo.paraOEditado(palavras.filter((w) => !robo.cortada(w[2])), trechos).map(([a, b, ...resto]) => [a + desde, b + desde, ...resto]);
+  const figuras = opcoes.legenda.checked ? emojis() : [], ditas = opcoes.legenda.checked ? atual.palavras.map(([a, b, p], i) => [a, b, p, figuras[i]]) : [];
+  const legenda = naTela(ditas, fala, soma(abre));
+  const noGancho = legenda.length && abre.length ? naTela(ditas.slice(frase.de, frase.ate + 1), abre) : [];
   fase("Montando o vídeo…", 0);
   const video = await montar(midia, {
     canais, fala: trechos, escalas, palavras: [...noGancho, ...legenda], cor: opcoes.cor.value, altura: Number(opcoes.altura.value), foco: Number(opcoes.foco.value),
@@ -538,6 +544,7 @@ function contas({ total, final, gancho, sil, deixou, escalas, som, musica, legen
     sil && contar(sil, "pausa cortada", "pausas cortadas"),
     sil && deixou && contar(deixou, "pausa que você deixou", "pausas que você deixou"),
     legenda.length && contar(legenda.length, "palavra na legenda", "palavras na legenda"),
+    legenda.some((w) => w[3]) && contar(legenda.filter((w) => w[3]).length, "emoji", "emojis"),
     vic && contar(vic, "vício tirado", "vícios tirados"),
     mao && contar(mao, "palavra cortada por você", "palavras cortadas por você"),
     frases.length && contar(frases.length, "frase repetida tirada", "frases repetidas tiradas"),
@@ -573,7 +580,7 @@ new ResizeObserver(() => desenharLinha.fala && atual && desenharLinha(desenharLi
 
 function escrever(palavras, gancho) {
   $("texto").hidden = false;
-  const pausas = [...atual.pausas], meio = ([a, b]) => (a + b) / 2, ate = (t) => { // as pausas que vêm antes de `t`
+  const figuras = emojis(palavras), pausas = [...atual.pausas], meio = ([a, b]) => (a + b) / 2, ate = (t) => { // as pausas que vêm antes de `t`
     const vem = pausas.findIndex((p) => meio(p) >= t);
     return pausas.splice(0, vem < 0 ? pausas.length : vem).flatMap((p) => [" ", botaoDaPausa(p)]);
   };
@@ -582,6 +589,7 @@ function escrever(palavras, gancho) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = robo.semColchetes(p);
+    if (figuras[i]) b.dataset.emoji = figuras[i];
     b.classList.toggle("sai", robo.cortada(p));
     b.classList.toggle("gancho", !!gancho && i >= gancho.de && i <= gancho.ate);
     b.onclick = () => abrirPalavra(i);
@@ -618,17 +626,38 @@ function abrirPalavra(i) {
   $("palavra").value = robo.semColchetes(p);
   $("alternar").textContent = robo.cortada(p) ? "Trazer de volta" : "Cortar do vídeo";
   botoes().forEach((b, k) => b.classList.toggle("aberta", k === i));
+  $("emojis").hidden = !comEmoji() || robo.cortada(p);
+  if (!$("emojis").hidden) oferecer(i);
   $("palavra").focus();
 }
 
-function mudar(texto) {
-  const [a, b] = atual.palavras[aberta];
-  atual.palavras[aberta] = [a, b, texto, true];
+function mudar(texto, emoji = atual.palavras[aberta][4]) {
+  const [a, b, , mao, antes] = atual.palavras[aberta], figura = emoji !== antes; // trocar só o emoji não prende a palavra
+  atual.palavras[aberta] = [a, b, texto, figura ? mao : true, emoji];
   $("correcao").hidden = true;
   escrever(atual.palavras);
   botoes()[aberta]?.focus();
   $("editar").classList.remove("leve");
-  fase("Mudou o texto. Clique em “Editar de novo” para refazer o vídeo.");
+  fase(`Mudou o ${figura ? "emoji" : "texto"}. Clique em “Editar de novo” para refazer o vídeo.`);
+}
+
+/** Os emojis para a palavra aberta: o que ela tem, o da lista, os que mais se usam, um que a pessoa digite, ou nenhum. */
+function oferecer(i) {
+  const tem = emojis()[i], por = (e) => mudar(atual.palavras[i][2], e), botao = (texto, e) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = texto;
+    b.setAttribute("aria-pressed", e === tem);
+    b.onclick = () => por(e);
+    return b;
+  };
+  const outro = Object.assign(document.createElement("input"), { placeholder: "outro", autocomplete: "off", title: "No Mac, Control + Command + espaço. No Windows, tecla Windows + ponto." });
+  outro.setAttribute("aria-label", "Outro emoji");
+  outro.oninput = () => {
+    const e = [...new Intl.Segmenter("pt").segment(outro.value)].map((x) => x.segment).find((x) => /\p{Extended_Pictographic}/u.test(x));
+    if (e) por(e);
+  };
+  $("emojis").replaceChildren(...sugerir(atual.palavras, i, tem).map((e) => botao(e, e)), outro, botao("Sem emoji", ""));
 }
 
 $("correcao").onsubmit = (e) => {

@@ -4,6 +4,7 @@ import { aberturas, escreverPost, hashtags, jeito } from "../post.js";
 import { buracos, janelas, oracoes, pedacosDaFrase, podemAbrir, recortar, repetidas, silencios, tirar, titulos, trechosDeFala, vicios, zooms } from "../robo.js";
 import { defeito, escolher, nota, ondeCabe, quebrar } from "../capa.js";
 import { acharCortes } from "../cortes.js";
+import { acharEmojis, sugerir } from "../emoji.js";
 import { cenas, naHora, principal } from "../enquadra.js";
 import { ABAIXA, compor, misturar, volumeDaMusica } from "../musica.js";
 import { lufs, somDeEstudio } from "../som.js";
@@ -155,4 +156,23 @@ assert.deepEqual(planos.map((c) => [c.de, c.passos && c.passos.length]), [[0, 1]
 assert.deepEqual([1, 4.9, 5, 8, 12].map((t) => naHora(planos, t)?.toFixed(1) ?? null), ["0.3", "0.3", "0.7", "0.7", null]);
 const andou = cenas(Array.from({ length: 12 }, (_, i) => [i / 2, i < 6 ? 0.4 : 0.48]));
 assert.ok(andou.length === 1 && naHora(andou, 1) === 0.4 && naHora(andou, 3.3) > 0.41 && naHora(andou, 3.3) < 0.48 && naHora(andou, 5) === 0.48); // ela andou: a imagem vai junto, devagar
+// o emoji da legenda: entra na palavra certa, um a cada 3 s, e nunca em assunto triste nem em frase que nega
+const figuras = (s) => acharEmojis(frase(s)).map((e, i) => e && `${s.split(" ")[i]} ${e}`).filter(Boolean);
+assert.deepEqual(figuras("O cachorro correu na praia, tava um calor danado, e a gente tomou sorvete."), ["cachorro 🐶", "calor 🥵", "sorvete. 🍦"]);
+assert.deepEqual(figuras("Ele ia embora. A IA chegou."), ["IA 🤖"]);
+assert.deepEqual(figuras("As gravações ficaram boas. O link tá na descrição."), ["gravações 🎥", "descrição. 👇"]);
+assert.deepEqual(figuras("Feliz ano novo pra você."), ["novo 🎆"]); // um só, na última palavra da expressão
+assert.deepEqual(figuras("Todo mundo fala ao mesmo tempo, de acordo com ele."), []); // aqui não é o planeta, nem o relógio, nem o aperto de mão
+assert.deepEqual(figuras("Meu pai morreu em janeiro. Ele era o amor da minha vida. Eu aprendi muito com ele."), []);
+assert.deepEqual([figuras("Trânsito livre hoje."), figuras("Acidente no trânsito.")], [["Trânsito 🚦"], []]); // as duas frases do reel do dia 13
+assert.deepEqual(figuras("Isso não é amor. Você nunca vai ser feliz assim."), []);
+assert.deepEqual(figuras("Não é uma área fácil. Agora ficou fácil."), ["fácil. 👌"]);
+assert.deepEqual(figuras("dinheiro dinheiro dinheiro dinheiro dinheiro dinheiro dinheiro dinheiro dinheiro"), ["dinheiro 💰"]); // o mesmo só volta depois de 20 s
+assert.deepEqual(acharEmojis([[0, 0.4, "Café."], [3.4, 3.8, "Praia."], [4, 7, "Aí"], [7, 7.4, "sorvete."]]), ["☕", "", "", "🍦"]); // a pausa de 3 s sai do vídeo: não conta como distância
+const escolhida = frase("Eu tomo café na praia [café] todo dia."); // à mão: um sai, o outro entra, e o da lista não chega perto
+escolhida[2][4] = "", escolhida[7][4] = "🔥";
+assert.deepEqual(acharEmojis(escolhida), ["", "", "", "", "", "", "", "🔥"]);
+assert.equal(acharEmojis(frase("O [café] acabou."))[1], ""); // palavra cortada do vídeo
+assert.deepEqual(sugerir(frase("Eu amo café"), 2, "🍕").slice(0, 3), ["🍕", "☕", "🔥"]);
+
 console.log("cérebro do site: ok");

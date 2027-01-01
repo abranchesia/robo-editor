@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robô editor</title>
-<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda, tira os “né”, dá o zoom, limpa o som, põe a música, faz a capa, escreve o texto do post e tira 3 Reels de um vídeo longo. De graça, e o vídeo não sai do seu computador.">
+<meta name="description" content="Arraste o vídeo e o robô corta as pausas, põe a legenda com emoji, tira os “né”, dá o zoom, limpa o som, põe a música, faz a capa, escreve o texto do post e tira 3 Reels de um vídeo longo. De graça, e o vídeo não sai do seu computador.">
 <meta property="og:title" content="Robô editor">
 <meta property="og:description" content="Arraste o vídeo, e o robô edita. De graça, e o vídeo não sai do seu computador.">
 <meta name="theme-color" content="#070B14">
@@ -42,6 +42,7 @@
     <form id="opcoes">
       <label><input type="checkbox" name="silencios" checked><span>Cortar as pausas</span></label>
       <label><input type="checkbox" name="legenda" checked><span>Legenda, palavra por palavra</span></label>
+      <label><input type="checkbox" name="emoji" checked><span>Emoji na legenda <small>Novo. Entra na palavra certa, sem exagero</small></span></label>
       <label><input type="checkbox" name="vicios" checked><span>Tirar os “né” e os “tipo”</span></label>
       <label><input type="checkbox" name="repetidas" checked><span>Errou e repetiu? Fica a última</span></label>
       <label><input type="checkbox" name="zoom" checked><span>Zoom a cada corte</span></label>
@@ -59,7 +60,7 @@
       </fieldset>
       <label><input type="checkbox" name="capa" checked><span>Capa: o melhor quadro, com título <small>Na 1ª vez, baixa mais 6 MB</small></span></label>
       <label><input type="checkbox" name="post" checked><span>Texto do post, com as suas palavras <small>Vem com as hashtags, pronto para copiar</small></span></label>
-      <label><input type="checkbox" name="cortes" checked><span>Vídeo longo vira 3 Reels <small>Novo. De 3 minutos em diante, ele acha os melhores trechos</small></span></label>
+      <label><input type="checkbox" name="cortes" checked><span>Vídeo longo vira 3 Reels <small>De 3 minutos em diante, ele acha os melhores trechos</small></span></label>
       <details>
         <summary>Ajustes</summary>
         <label>Cor da palavra falada <input type="color" name="cor" value="#ffd60a"></label>
@@ -145,12 +146,13 @@
 
 <section id="texto" hidden>
   <h2>O que ele ouviu</h2>
-  <p>Clique numa palavra para corrigir, cortar do vídeo ou trazer de volta. Os tempos são as pausas que ele cortou: clique numa, e ela fica. Depois, edite de novo: ele não precisa escutar outra vez.</p>
+  <p>Clique numa palavra para corrigir, trocar o emoji, cortar do vídeo ou trazer de volta. Os tempos são as pausas que ele cortou: clique numa, e ela fica. Depois, edite de novo: ele não precisa escutar outra vez.</p>
   <div id="palavras"></div>
   <form id="correcao" hidden>
     <input id="palavra" aria-label="Palavra" autocomplete="off">
     <button>Salvar</button>
     <button type="button" id="alternar" class="leve"></button>
+    <div id="emojis" role="group" aria-label="O emoji desta palavra"></div>
   </form>
 </section>
 

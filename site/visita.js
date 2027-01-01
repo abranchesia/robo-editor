@@ -5,6 +5,7 @@ const BOTOES = [
   ["#palavras .pausa", "Deixar ou tirar uma pausa"],
   ["#palavras button", "Abrir uma palavra"],
   ["#alternar", "Cortar ou trazer uma palavra"],
+  ["#emojis button", "Trocar o emoji"],
   ["#correcao button", "Corrigir uma palavra"],
   ["#frases button", "Trocar o gancho"],
   ["#ouvir", "Ouvir a música"],
